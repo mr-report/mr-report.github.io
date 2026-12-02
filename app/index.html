@@ -168,6 +168,7 @@ body.na-vistoria header{position:static}
 .vt,.vt-card,.vt-sec{min-width:0;max-width:100%}.vt-card .tablewrap{max-width:100%}
 #gTab td:nth-child(2){white-space:normal;min-width:110px;max-width:260px;text-align:left}
 .vt-card table td.l{max-width:170px;overflow:hidden;text-overflow:ellipsis}
+.seg-per{margin:2px 0 6px;flex-wrap:wrap}.seg-per button{padding:5px 10px;font-size:13px}
 .eixo-grid{display:grid;grid-template-columns:90px minmax(0,140px) minmax(0,140px);gap:8px 10px;align-items:center;font-size:14px}
 .eixo-grid b{font-size:12px;color:var(--ink2);font-weight:600}.eixo-grid input{width:100%}
 .vt-fbox{margin:0 0 18px;background:var(--card);border:1px solid var(--line);border-radius:12px}
@@ -922,7 +923,11 @@ function trocasDeDieta(h){
 /* ---------- curva de consumo de uma baia (usada na Vistoria e no detalhe) ---------- */
 function desenharCurva(box, legEl, noteEl, r, modo, H){
   if(!box) return;
-  const h=historico(S.farm,r), cfg=getConfig(S.farm), tr=trocasDeDieta(h);
+  let h=historico(S.farm,r), tr=trocasDeDieta(h); const cfg=getConfig(S.farm);
+  // período escolhido (15, 30, 60 ou 90 dias até a data do relatório; 0 = tudo)
+  if(V.periodo>0 && h.length){ const corte=addDays(parseD(S.data), -(V.periodo-1));
+    h=h.filter(p=>p.dt>=corte); tr=tr.filter(x=>x.p.dt>=corte);
+    if(!h.length){ box.innerHTML=`<div class="empty">Sem consumo desta baia nos últimos ${V.periodo} dias.</div>`; if(legEl) legEl.innerHTML=""; if(noteEl) noteEl.innerHTML=""; return; } }
   const key=modo==="pv"?"pv":"ms";
   const W=Math.max(280,box.clientWidth||520), m={l:40,r:10,t:24,b:28};
   if(!h.length){ box.innerHTML=`<div class="empty">Sem histórico para esta baia.</div>`; if(legEl) legEl.innerHTML=""; return; }
@@ -977,7 +982,7 @@ function desenharCurva(box, legEl, noteEl, r, modo, H){
 /* =====================================================================
    VISTORIA – uma baia por vez, troca com arrastar o dedo ou setas
    ===================================================================== */
-const V = { curral:null, soAlerta:false, modo:"ms", dir:"" };
+const V = { curral:null, soAlerta:false, modo:"ms", dir:"", periodo: +(LS.get("vtPer")||0) };
 /* filtros da Vistoria: valem para a lista de baias e para a Baia geral */
 const VF = { sexo:"", dieta:"", raca:"" };
 function passaFiltroV(r, cfg){
@@ -1037,6 +1042,7 @@ function renderVistoria(){
       </div>
       <section class="vt-sec">
         <div class="vt-sec-h"><h3>Curva de consumo</h3><div class="seg" id="vtSeg"><button data-m="ms" class="${V.modo==="ms"?"on":""}">kg MS</button><button data-m="pv" class="${V.modo==="pv"?"on":""}">%PV</button></div></div>
+        <div class="seg seg-per" id="vtPer" role="group" aria-label="Período do gráfico">${[[15,"15 dias"],[30,"30 dias"],[60,"60 dias"],[90,"90 dias"],[0,"Tudo"]].map(([n,tx])=>`<button data-p="${n}" class="${V.periodo===n?"on":""}">${tx}</button>`).join("")}</div>
         <div class="chart" id="vtChart"></div><div class="legend" id="vtLeg"></div><div class="note" id="vtNote"></div>
       </section>
       <section class="vt-sec">
@@ -1100,6 +1106,9 @@ ${r.temCocho?`      <section class="vt-sec">
     if(Math.abs(dx)>55 && Math.abs(dx)>Math.abs(dy)*1.4 && Date.now()-t0.ts<800) ir(dx<0?1:-1); t0=null; },{passive:true});
   vistoriaIr = ir;
   if(ehGeral){ ligarGeral(); return; }
+  document.querySelectorAll("#vtPer button").forEach(b=>b.onclick=()=>{ V.periodo=+b.dataset.p; LS.set("vtPer",V.periodo);
+    document.querySelectorAll("#vtPer button").forEach(x=>x.classList.toggle("on",x===b));
+    desenharCurva($("#vtChart"),$("#vtLeg"),$("#vtNote"),r,V.modo,190); });
   requestAnimationFrame(()=>desenharCurva($("#vtChart"),$("#vtLeg"),$("#vtNote"),r,V.modo,190));
 }
 /* marcas do eixo Y em passos redondos (ex.: 6, 8, 10…), de 3 a 6 linhas */
