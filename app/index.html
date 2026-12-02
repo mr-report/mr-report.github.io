@@ -231,6 +231,7 @@ details.vt-sec summary{cursor:pointer;font-weight:600;font-size:14px}
 .heat th{position:static;background:none;font-weight:600;color:var(--ink2);padding:2px 4px;cursor:default;text-align:center}
 .heat td{width:30px;height:22px;padding:0;border-radius:4px;cursor:pointer;border:0}
 .heat td.lbl{width:auto;text-align:right;padding-right:8px;font-weight:700;background:none;color:var(--ink);white-space:nowrap;position:static}
+.heat table.hm-dens td{width:16px}.heat table.hm-dens th{font-size:9px;padding:2px 0;writing-mode:vertical-rl;transform:rotate(180deg)}
 .heat td.vazio{background:repeating-linear-gradient(45deg,var(--line),var(--line) 2px,transparent 2px,transparent 5px);cursor:default}
 .heat-leg{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink2);margin-top:8px}
 .heat-leg .bar{height:10px;width:180px;border-radius:5px;padding:0;margin:0}
@@ -334,6 +335,7 @@ td.l,th.l{text-align:left}
       <div class="card" style="margin-bottom:12px">
         <div class="vt-sec-h"><h3 style="margin:0">Mapa de variação do consumo <small id="heatSub"></small></h3>
           <div class="seg" id="hmMod"><button data-m="media">× média dos últimos dias</button><button data-m="ontem">× dia anterior</button></div></div>
+        <div class="seg seg-per" id="hmPer" role="group" aria-label="Período do mapa"><button data-p="15">15 dias</button><button data-p="30">30 dias</button><button data-p="60">60 dias</button><button data-p="90">90 dias</button><button data-p="0">Tudo</button></div>
         <div class="heat" id="anHeat"></div>
       </div>
       <div class="an-grid">
@@ -1399,7 +1401,7 @@ function renderAlertas(R){
   $("#anAlerts").querySelectorAll(".alert").forEach(el=>{ el.onclick=()=>openBaia(el.dataset.cur); el.onkeydown=e=>{ if(e.key==="Enter") openBaia(el.dataset.cur); }; });
 }
 /* escolha kg MS | %PV dos gráficos da Análise (lembrada no aparelho) */
-const GM = { sc: LS.get("gmSc")||"pv", cmp: LS.get("gmCmp")||"ms", hm: LS.get("gmHm")||"media" };
+const GM = { sc: LS.get("gmSc")||"pv", cmp: LS.get("gmCmp")||"ms", hm: LS.get("gmHm")||"media", hp: LS.get("gmHp")!=null ? +LS.get("gmHp") : 15 };
 function ligarModos(){
   [["#scMod","sc","gmSc",()=>renderScatter(anRows())],["#cmpMod","cmp","gmCmp",()=>renderCmp(anRows())]].forEach(([sel,k,ls,fn])=>{
     document.querySelectorAll(sel+" button").forEach(b=>{ b.classList.toggle("on",b.dataset.m===GM[k]);
@@ -1459,9 +1461,12 @@ function corHeat(v, escala){
 const ESC_KG = 1.2;   // no mapa em kg, ±1,2 kg de MS/cab já aparece com a cor mais forte
 function renderHeat(R){
   const box=$("#anHeat"); if(!box) return;
-  const datas=datasAte(S.farm,S.data).slice(-14);
+  // período: 15, 30, 60 ou 90 dias até a data do relatório (0 = tudo)
+  document.querySelectorAll("#hmPer button").forEach(b=>{ b.classList.toggle("on", +b.dataset.p===GM.hp); b.onclick=()=>{ GM.hp=+b.dataset.p; LS.set("gmHp",GM.hp); renderHeat(anRows()); }; });
+  const corteH = GM.hp>0 ? addDays(parseD(S.data), -(GM.hp-1)) : null;
+  const datas=datasAte(S.farm,S.data).filter(d=>!corteH || parseD(d)>=corteH);
   if(!R.length){ box.innerHTML=""; return; }
-  if(datas.length<2){ box.innerHTML=`<div class="empty">O mapa aparece a partir do 2º relatório. Hoje há ${datas.length}.</div>`; return; }
+  if(datas.length<2){ box.innerHTML=`<div class="empty">${GM.hp>0?`Há ${datas.length} relatório${datas.length===1?"":"s"} nos últimos ${GM.hp} dias; o mapa precisa de pelo menos 2.`:`O mapa aparece a partir do 2º relatório. Hoje há ${datas.length}.`}</div>`; return; }
   const rel=DATA[S.farm].relatorios, todas=datasAte(S.farm,S.data), ontem=GM.hm==="ontem";
   document.querySelectorAll("#hmMod button").forEach(b=>{ b.classList.toggle("on", b.dataset.m===GM.hm); b.onclick=()=>{ GM.hm=b.dataset.m; LS.set("gmHm",GM.hm); renderHeat(anRows()); }; });
   $("#heatSub").textContent = (ontem ? "MS do dia × MS do dia anterior" : "MS do dia × média dos últimos dias do relatório") + " · toque numa célula para abrir a baia";
@@ -1475,7 +1480,7 @@ function renderHeat(R){
       return `<td style="background:${UNID==="kg"?corHeat(vk,ESC_KG):corHeat(vp)}" title="${esc(r.curral)} · ${d}: ${fmt(x.cons_dia_ms)} kg MS (${varF(vp,vk)} × ${b.txt})" data-cur="${esc(r.curral)}" data-d="${d}"></td>`; }).join("");
     return `<tr><td class="lbl">${esc(r.curral)}</td>${cel}</tr>`;
   }).join("");
-  box.innerHTML=`<table><thead><tr><th></th>${datas.map(d=>`<th>${d.slice(0,5)}</th>`).join("")}</tr></thead><tbody>${linhas}</tbody></table>
+  box.innerHTML=`<table class="${datas.length>45?"hm-dens":""}"><thead><tr><th></th>${datas.map(d=>`<th>${d.slice(0,5)}</th>`).join("")}</tr></thead><tbody>${linhas}</tbody></table>
     <div class="heat-leg"><span>${UNID==="kg"?"−"+fmt(ESC_KG,1)+" kg":"−12%"} ou menos</span><span class="bar" style="background:linear-gradient(90deg,${corHeat(-12)},${corHeat(-6)},${corHeat(0)},${corHeat(6)},${corHeat(12)})"></span><span>${UNID==="kg"?"+"+fmt(ESC_KG,1)+" kg":"+12%"} ou mais</span><span style="margin-left:8px">▨ sem dado</span></div>`;
   box.querySelectorAll("td[data-cur]").forEach(td=>td.onclick=()=>{ if(td.dataset.d!==S.data){ S.data=td.dataset.d; $("#dateSel").value=S.data; refresh(); } openBaia(td.dataset.cur); });
 }
