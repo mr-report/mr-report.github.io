@@ -168,6 +168,8 @@ body.na-vistoria header{position:static}
 .vt,.vt-card,.vt-sec{min-width:0;max-width:100%}.vt-card .tablewrap{max-width:100%}
 #gTab td:nth-child(2){white-space:normal;min-width:110px;max-width:260px;text-align:left}
 .vt-card table td.l{max-width:170px;overflow:hidden;text-overflow:ellipsis}
+.eixo-grid{display:grid;grid-template-columns:90px minmax(0,140px) minmax(0,140px);gap:8px 10px;align-items:center;font-size:14px}
+.eixo-grid b{font-size:12px;color:var(--ink2);font-weight:600}.eixo-grid input{width:100%}
 .vt-fbox{margin:0 0 18px;background:var(--card);border:1px solid var(--line);border-radius:12px}
 .vt-fbox summary{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;cursor:pointer;list-style:none;font-weight:600;color:var(--primary)}
 .vt-fbox summary::-webkit-details-marker{display:none}.vt-fbox summary>span:first-child::after{content:" ▾";color:var(--muted)}.vt-fbox[open] summary>span:first-child::after{content:" ▴"}
@@ -511,7 +513,8 @@ function getConfig(farmId){
     c.categorias = c.categorias || {}; Object.keys(d.categorias).forEach(k=>{ if(!(k in c.categorias)) c.categorias[k]=d.categorias[k]; });
     c.limites = c.limites || {"Padrão":d.limites["Padrão"]}; Object.keys(d.limites).forEach(k=>{ if(!(k in c.limites)) c.limites[k]={...(c.limites["Padrão"]||d.limites["Padrão"])}; });
     c.curvas = Array.isArray(c.curvas) ? c.curvas : []; delete c.curva;   // o modelo antigo (linhas por sexo) foi retirado
-    c.escore = c.escore || d.escore; c.custoOp = c.custoOp>0 ? +c.custoOp : null; if(c.escoreUnid==="kgMN") c.escoreUnid = "kgMS";   // opção em kg MN foi retirada
+    c.escore = c.escore || d.escore; c.custoOp = c.custoOp>0 ? +c.custoOp : null;
+    c.eixoY = c.eixoY || {ms:{min:null,max:null}, pv:{min:null,max:null}}; if(c.escoreUnid==="kgMN") c.escoreUnid = "kgMS";   // opção em kg MN foi retirada
     if(!["%","kgMS"].includes(c.escoreUnid)) c.escoreUnid = "%";
     if(c.catInfoTitulo==null) c.catInfoTitulo="Informações adicionais";
     if(!c.catInfo) c.catInfo={};
@@ -931,10 +934,11 @@ function desenharCurva(box, legEl, noteEl, r, modo, H){
     vals=vals.concat(espPts.map(p=>p.v));
   }
   let lo=Math.min(...vals), hi=Math.max(...vals), pad=(hi-lo)*0.15||(key==="pv"?0.3:1); lo=Math.max(0,lo-pad); hi+=pad;
-  const x=d=>m.l+(d-dmin)/(dmax-dmin)*(W-m.l-m.r), y=v=>H-m.b-(v-lo)/(hi-lo)*(H-m.t-m.b);
+  [lo,hi]=eixoY(key,lo,hi);
+  const x=d=>m.l+(d-dmin)/(dmax-dmin)*(W-m.l-m.r), y=v=>H-m.b-(Math.min(hi,Math.max(lo,v))-lo)/(hi-lo)*(H-m.t-m.b);
   let g="";
   const casas=(hi-lo)<1.5?2:1;
-  for(let i=0;i<=3;i++){ const v=lo+(hi-lo)*i/3; g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${m.l-5}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="var(--ink2)">${fmt(v,casas)}</text>`; }
+  for(const v of marcasY(lo,hi)){ g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${m.l-5}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="var(--ink2)">${fmt(v,casasMarca(marcasY(lo,hi)))}</text>`; }
   const span=dmax-dmin, step=span<=12?2:span<=30?5:span<=80?10:20;
   for(let d=Math.ceil(dmin/step)*step; d<=dmax; d+=step) g+=`<text x="${x(d)}" y="${H-m.b+15}" text-anchor="middle" font-size="11" fill="var(--ink2)">${d}</text>`;
   g+=`<text x="${W-m.r}" y="${H-2}" text-anchor="end" font-size="10" fill="var(--muted)">dias de cocho</text>`;
@@ -1098,6 +1102,20 @@ ${r.temCocho?`      <section class="vt-sec">
   if(ehGeral){ ligarGeral(); return; }
   requestAnimationFrame(()=>desenharCurva($("#vtChart"),$("#vtLeg"),$("#vtNote"),r,V.modo,190));
 }
+/* marcas do eixo Y em passos redondos (ex.: 6, 8, 10…), de 3 a 6 linhas */
+function marcasY(lo, hi){
+  let p=passoBonito(hi-lo); while((hi-lo)/p>6) p*=2;
+  const out=[]; for(let v=Math.ceil(lo/p-1e-9)*p; v<=hi+1e-9; v+=p) out.push(+v.toFixed(6));
+  return out.length>=2 ? out : [lo,hi];
+}
+/* casas decimais dos rótulos conforme o passo (0,25 → 2 casas; 0,5 → 1; 2 → 1) */
+function casasMarca(m){ const p=m.length>1?m[1]-m[0]:1; return Math.abs(p*10-Math.round(p*10))>1e-6 ? 2 : 1; }
+/* escala do eixo Y dos gráficos de consumo: mínimo/máximo fixos dos Cadastros (em branco = automático) */
+function eixoY(modo, lo, hi){
+  const e=((getConfig(S.farm)||{}).eixoY||{})[modo==="pv"?"pv":"ms"]||{};
+  const a = e.min!=null && e.min!=="" ? +e.min : lo, b = e.max!=null && e.max!=="" ? +e.max : hi;
+  return b>a ? [a,b] : [lo,hi];
+}
 const dirCls = v => v==null||isNaN(v) ? "" : v>0.05 ? "up" : v<-0.05 ? "down" : "";
 
 /* ---------- Baia geral: panorama do confinamento ---------- */
@@ -1237,9 +1255,10 @@ function graficoDias(box, pts, k, un){
   const dmin=pts[0].dias, dmax=Math.max(pts[pts.length-1].dias, dmin+1);
   const vals=pts.map(p=>p[k]).concat(pts.map(p=>p[ke]).filter(v=>v!=null));
   let lo=Math.min(...vals), hi=Math.max(...vals), pad=(hi-lo)*0.15||(k==="pv"?0.3:1); lo=Math.max(0,lo-pad); hi+=pad;
-  const x=d=>m.l+(d-dmin)/(dmax-dmin)*(W-m.l-m.r), y=v=>H-m.b-(v-lo)/(hi-lo)*(H-m.t-m.b);
+  [lo,hi]=eixoY(k,lo,hi);
+  const x=d=>m.l+(d-dmin)/(dmax-dmin)*(W-m.l-m.r), y=v=>H-m.b-(Math.min(hi,Math.max(lo,v))-lo)/(hi-lo)*(H-m.t-m.b);
   let g=""; const casas=(hi-lo)<1.5?2:1;
-  for(let i=0;i<=3;i++){ const v=lo+(hi-lo)*i/3; g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${m.l-5}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="var(--ink2)">${fmt(v,casas)}</text>`; }
+  for(const v of marcasY(lo,hi)){ g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${m.l-5}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="var(--ink2)">${fmt(v,casasMarca(marcasY(lo,hi)))}</text>`; }
   const span=dmax-dmin, step=span<=12?2:span<=30?5:span<=80?10:20;
   for(let d=Math.ceil(dmin/step)*step; d<=dmax; d+=step) g+=`<text x="${x(d)}" y="${H-m.b+15}" text-anchor="middle" font-size="11" fill="var(--ink2)">${d}</text>`;
   g+=`<text x="${W-m.r}" y="${H-2}" text-anchor="end" font-size="10" fill="var(--muted)">dias de cocho</text>`;
@@ -1387,11 +1406,12 @@ function renderScatter(R){
   const W=Math.max(320,box.clientWidth||600), H=W<560?300:420, m={l:40,r:12,t:12,b:34};
   const maxD=Math.max(...R.map(r=>r.dias_conf))+10, minD=0;
   const vals=R.map(r=>r[campo]).concat(emPV ? R.map(r=>r.pvEsp).filter(v=>v!=null) : []);
-  const folga=emPV?0.2:0.8, passoY=passoBonito(Math.max(...vals)-Math.min(...vals)+2*folga);
-  const lo=Math.max(0,Math.floor((Math.min(...vals)-folga)/passoY)*passoY), hi=Math.ceil((Math.max(...vals)+folga)/passoY)*passoY;
-  const x=d=>m.l+(d-minD)/(maxD-minD)*(W-m.l-m.r), y=v=>H-m.b-(v-lo)/(hi-lo)*(H-m.t-m.b);
+  const folga=emPV?0.2:0.8; let passoY=passoBonito(Math.max(...vals)-Math.min(...vals)+2*folga);
+  let lo=Math.max(0,Math.floor((Math.min(...vals)-folga)/passoY)*passoY), hi=Math.ceil((Math.max(...vals)+folga)/passoY)*passoY;
+  const [flo,fhi]=eixoY(emPV?"pv":"ms",lo,hi); if(flo!==lo||fhi!==hi){ lo=flo; hi=fhi; passoY=passoBonito(hi-lo); }
+  const x=d=>m.l+(d-minD)/(maxD-minD)*(W-m.l-m.r), y=v=>H-m.b-(Math.min(hi,Math.max(lo,v))-lo)/(hi-lo)*(H-m.t-m.b);
   let g="";
-  for(let v=lo; v<=hi+1e-9; v+=passoY){ g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${m.l-6}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="var(--ink2)">${fmt(v,1)}</text>`; }
+  for(let v=Math.ceil(lo/passoY-1e-9)*passoY; v<=hi+1e-9; v+=passoY){ g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${m.l-6}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="var(--ink2)">${fmt(v,Math.abs(passoY*10-Math.round(passoY*10))>1e-6?2:1)}</text>`; }
   const step=(maxD>150?30:maxD>60?15:10)*(W<560?2:1);
   for(let d=0; d<=maxD; d+=step) g+=`<text x="${x(d)}" y="${H-m.b+16}" text-anchor="middle" font-size="11" fill="var(--ink2)">${d}</text>`;
   g+=`<text x="${W-m.r}" y="${H-3}" text-anchor="end" font-size="10" fill="var(--muted)">dias de cocho</text>`;
@@ -1476,10 +1496,11 @@ function renderCmp(R){
   const all=series.flatMap(s=>s.h);
   const dmin=Math.min(...all.map(p=>p.dias)), dmax=Math.max(dmin+1,...all.map(p=>p.dias));
   let lo=Math.min(...all.map(p=>p.v)), hi=Math.max(...all.map(p=>p.v)), pad=(hi-lo)*0.12||(K==="pv"?0.2:1); lo=Math.max(0,lo-pad); hi+=pad;
-  const x=d=>m.l+(d-dmin)/(dmax-dmin)*(W-m.l-m.r), y=v=>H-m.b-(v-lo)/(hi-lo)*(H-m.t-m.b);
+  [lo,hi]=eixoY(K,lo,hi);
+  const x=d=>m.l+(d-dmin)/(dmax-dmin)*(W-m.l-m.r), y=v=>H-m.b-(Math.min(hi,Math.max(lo,v))-lo)/(hi-lo)*(H-m.t-m.b);
   let g="";
   const casasY=(hi-lo)<1.5?2:1;
-  for(let i=0;i<=4;i++){ const v=lo+(hi-lo)*i/4; g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${m.l-5}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="var(--ink2)">${fmt(v,casasY)}</text>`; }
+  for(const v of marcasY(lo,hi)){ g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${m.l-5}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="var(--ink2)">${fmt(v,casasMarca(marcasY(lo,hi)))}</text>`; }
   const span=dmax-dmin, step=span<=12?2:span<=30?5:span<=80?10:20;
   for(let d=Math.ceil(dmin/step)*step; d<=dmax; d+=step) g+=`<text x="${x(d)}" y="${H-m.b+15}" text-anchor="middle" font-size="11" fill="var(--ink2)">${d}</text>`;
   g+=`<text x="${W-m.r}" y="${H-2}" text-anchor="end" font-size="10" fill="var(--muted)">dias de cocho · ${UN}</text>`;
@@ -1906,6 +1927,15 @@ function renderAdm(){
     <div class="row-actions"><button class="btn ghost small" id="addCurva">+ Adicionar curva</button></div>
   </div>
   <div class="adm-section card">
+    <h3 style="margin-top:0">Escala dos gráficos de consumo (eixo Y)</h3>
+    <p class="help">Fixa o mínimo e o máximo do eixo vertical das curvas de consumo (Vistoria e Análise), para comparar baias e dias na mesma escala. Em branco = automático. Valores fora da escala ficam encostados na borda.</p>
+    <div class="eixo-grid">
+      <span></span><b>Mínimo</b><b>Máximo</b>
+      <span>kg MS/cab</span><input type="number" id="eyMsMin" step="0.5" min="0" inputmode="decimal" value="${cfg.eixoY.ms.min??""}" placeholder="auto"><input type="number" id="eyMsMax" step="0.5" min="0" inputmode="decimal" value="${cfg.eixoY.ms.max??""}" placeholder="auto">
+      <span>% PV</span><input type="number" id="eyPvMin" step="0.05" min="0" inputmode="decimal" value="${cfg.eixoY.pv.min??""}" placeholder="auto"><input type="number" id="eyPvMax" step="0.05" min="0" inputmode="decimal" value="${cfg.eixoY.pv.max??""}" placeholder="auto">
+    </div>
+  </div>
+  <div class="adm-section card">
     <h3 style="margin-top:0">Escore de cocho</h3>
     <p class="help">Ajuste no trato que cada nota pede, sobre o ofertado no dia anterior. Em kg, o app converte para % usando o consumo de ontem da baia.</p>
     <label class="field" style="max-width:300px"><span>Ajuste em</span><select id="escUnid">
@@ -2032,7 +2062,11 @@ function renderAdm(){
     $("#tLim tbody").insertAdjacentHTML("beforeend",limRow("",p,false)); bindDel(); $("#tLim tbody tr:last-child input[data-dieta]").focus(); };
   $("#saveCfg").onclick=()=>{
     lerCurvas();
-    const n={categorias:{},catInfoTitulo:$("#catTitulo").value.trim()||"Informações adicionais",catInfo:{},curvas:[],escore:[],escoreUnid:$("#escUnid").value,limites:{},custoOp: $("#custoOp").value===""||+$("#custoOp").value<=0 ? null : +$("#custoOp").value};
+    const num=id=>{ const v=$(id).value; return v===""||isNaN(+v) ? null : +v; };
+    const eixoY={ms:{min:num("#eyMsMin"),max:num("#eyMsMax")}, pv:{min:num("#eyPvMin"),max:num("#eyPvMax")}};
+    for(const [k,nome] of [["ms","kg MS"],["pv","%PV"]]) if(eixoY[k].min!=null && eixoY[k].max!=null && eixoY[k].max<=eixoY[k].min){
+      $("#savedMsg").style.color="var(--crit)"; $("#savedMsg").textContent=`Escala ${nome}: o máximo precisa ser maior que o mínimo.`; return; }
+    const n={eixoY,categorias:{},catInfoTitulo:$("#catTitulo").value.trim()||"Informações adicionais",catInfo:{},curvas:[],escore:[],escoreUnid:$("#escUnid").value,limites:{},custoOp: $("#custoOp").value===""||+$("#custoOp").value<=0 ? null : +$("#custoOp").value};
     const repetidas=[];
     el.querySelectorAll("#tCat tbody tr").forEach(tr=>{ const sg=tr.querySelector("[data-sigla]").value.trim().toUpperCase(); if(!sg) return;
       if(sg in n.categorias) repetidas.push(sg);
@@ -2103,6 +2137,9 @@ function diffConfig(a, b){
   [...mb.keys()].filter(k=>!ma.has(k)).forEach(k=>out.push(`curva ${k} adicionada`));
   [...ma.keys()].filter(k=>!mb.has(k)).forEach(k=>out.push(`curva ${k} removida`));
   [...mb.keys()].filter(k=>ma.has(k) && JSON.stringify(ma.get(k).pontos)!==JSON.stringify(mb.get(k).pontos)).forEach(k=>out.push(`curva ${k}: intervalos alterados`));
+  for(const [k,nome] of [["ms","kg MS"],["pv","%PV"]]){ const ea=((a.eixoY||{})[k])||{}, eb=((b.eixoY||{})[k])||{};
+    if((ea.min??null)!==(eb.min??null) || (ea.max??null)!==(eb.max??null))
+      out.push(`escala ${nome}: ${ea.min!=null?fmt(ea.min,2):"auto"}–${ea.max!=null?fmt(ea.max,2):"auto"} → ${eb.min!=null?fmt(eb.min,2):"auto"}–${eb.max!=null?fmt(eb.max,2):"auto"}`); }
   if((a.custoOp??null)!==(b.custoOp??null)) out.push(`custo operacional ${a.custoOp!=null?fmt(a.custoOp,2):"–"} → ${b.custoOp!=null?fmt(b.custoOp,2):"–"} R$/cab/dia`);
   if((a.escoreUnid||"%")!==(b.escoreUnid||"%")) out.push(`escore: ajuste em ${UNID_ESC[a.escoreUnid||"%"]||"kg MN/cab"} → ${UNID_ESC[b.escoreUnid||"%"]||"kg MN/cab"}`);
   const ea=new Map((a.escore||[]).map(e=>[e.nota,e.ajuste])), eb=new Map((b.escore||[]).map(e=>[e.nota,e.ajuste]));
