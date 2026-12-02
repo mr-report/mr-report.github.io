@@ -1118,6 +1118,13 @@ function geralHTML(){
         <span class="chip ${nA?"alto":nM?"medio":"ok"}">${nA+nM?nA+nM+" com alerta":"tudo certo"}</span>
       </div>
       <section class="vt-sec">
+        <div class="vt-sec-h"><h3>Curva de consumo</h3><div class="seg" id="gSeg"><button data-m="ms" class="${G.modo==="ms"?"on":""}">kg MS</button><button data-m="pv" class="${G.modo==="pv"?"on":""}">%PV</button></div></div>
+        ${filtrosCurvaGeral(cfg)}
+        <div class="chart" id="gChart"></div><div class="legend" id="gLeg"></div>
+        <div class="note" id="gNote"></div>
+        <details><summary style="cursor:pointer;font-size:13px;color:var(--ink2)">Ver a tabela por dia de cocho</summary><div class="tablewrap" style="margin-top:6px"><table id="gTab"></table></div></details>
+      </section>
+      <section class="vt-sec">
         <h3>Consumo médio do dia <small style="text-transform:none;letter-spacing:0;font-weight:400">kg/cab</small></h3>
         <div class="tiles t3">
           <div class="tile"><span>MN</span><b>${fmt(media(R,"cons_dia_mn"))}</b><small>matéria natural</small></div>
@@ -1147,13 +1154,6 @@ function geralHTML(){
           <div class="tile"><span>Diária média</span><b>${brl(custoDia/cabD)}</b><small>por cabeça${cfg.custoOp>0?" · inclui "+brl(cfg.custoOp)+" operacional":""}</small></div>
           <div class="tile"><span>Custo do dia</span><b>${brl(custoDia,0)}</b><small>${cabD.toLocaleString("pt-BR")} cab${cabD<cab?" (dietas sem custo ficam de fora)":""}</small></div>
         </div>` : `<p class="note" style="margin:0">Cadastre o custo do kg de MS das dietas em Cadastros → Limites por dieta para ver a diária.</p>`}
-      </section>
-      <section class="vt-sec">
-        <div class="vt-sec-h"><h3>Curva de consumo do confinamento</h3><div class="seg" id="gSeg"><button data-m="ms" class="${G.modo==="ms"?"on":""}">kg MS</button><button data-m="pv" class="${G.modo==="pv"?"on":""}">%PV</button></div></div>
-        ${filtrosCurvaGeral(cfg)}
-        <div class="chart" id="gChart"></div>
-        <div class="note" id="gNote"></div>
-        <details><summary style="cursor:pointer;font-size:13px;color:var(--ink2)">Ver a tabela por dia de cocho</summary><div class="tablewrap" style="margin-top:6px"><table id="gTab"></table></div></details>
       </section>
       <section class="vt-sec">
         <h3>Por dieta</h3>
@@ -1188,30 +1188,38 @@ function ligarGeral(){
 }
 function graficoDias(box, pts, k, un){
   if(!box) return;
-  if(!pts.length){ box.innerHTML=`<div class="empty">Sem dados.</div>`; return; }
-  const W=Math.max(280,box.clientWidth||520), H=200, m={l:40,r:12,t:14,b:28};
-  const ke = k==="pv" ? "espPv" : "espMs";
-  const xs=pts.map(p=>p.dias), vs=pts.map(p=>p[k]).concat(pts.map(p=>p[ke]).filter(v=>v!=null));
-  const minD=Math.min(...xs), maxD=Math.max(Math.max(...xs), minD+1);
-  let lo=Math.min(...vs), hi=Math.max(...vs), pad=(hi-lo)*0.15||(k==="pv"?0.2:0.5); lo=Math.max(0,lo-pad); hi+=pad;
-  const x=d=>m.l+(d-minD)/(maxD-minD)*(W-m.l-m.r), y=v=>H-m.b-(v-lo)/(hi-lo)*(H-m.t-m.b);
-  const passo=passoBonito(hi-lo); let g="";
-  for(let v=Math.ceil(lo/passo)*passo; v<=hi+1e-9; v+=passo) g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${m.l-6}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="var(--ink2)">${fmt(v,passo<0.1?2:1)}</text>`;
-  const st=(maxD-minD>150?30:maxD-minD>60?15:maxD-minD>20?10:5)*(W<560?2:1);
-  for(let d=Math.ceil(minD/st)*st; d<=maxD; d+=st) g+=`<text x="${x(d)}" y="${H-m.b+16}" text-anchor="middle" font-size="11" fill="var(--ink2)">${d}</text>`;
-  g+=`<text x="${W-m.r}" y="${H-3}" text-anchor="end" font-size="10" fill="var(--muted)">dias de cocho</text>`;
+  const leg=$("#gLeg");
+  if(!pts.length){ box.innerHTML=`<div class="empty">Sem dados no período.</div>`; if(leg) leg.innerHTML=""; return; }
+  const ke = k==="pv" ? "espPv" : "espMs", H=190;
+  const W=Math.max(280,box.clientWidth||520), m={l:40,r:10,t:24,b:28};
+  const dmin=pts[0].dias, dmax=Math.max(pts[pts.length-1].dias, dmin+1);
+  const vals=pts.map(p=>p[k]).concat(pts.map(p=>p[ke]).filter(v=>v!=null));
+  let lo=Math.min(...vals), hi=Math.max(...vals), pad=(hi-lo)*0.15||(k==="pv"?0.3:1); lo=Math.max(0,lo-pad); hi+=pad;
+  const x=d=>m.l+(d-dmin)/(dmax-dmin)*(W-m.l-m.r), y=v=>H-m.b-(v-lo)/(hi-lo)*(H-m.t-m.b);
+  let g=""; const casas=(hi-lo)<1.5?2:1;
+  for(let i=0;i<=3;i++){ const v=lo+(hi-lo)*i/3; g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${m.l-5}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="var(--ink2)">${fmt(v,casas)}</text>`; }
+  const span=dmax-dmin, step=span<=12?2:span<=30?5:span<=80?10:20;
+  for(let d=Math.ceil(dmin/step)*step; d<=dmax; d+=step) g+=`<text x="${x(d)}" y="${H-m.b+15}" text-anchor="middle" font-size="11" fill="var(--ink2)">${d}</text>`;
+  g+=`<text x="${W-m.r}" y="${H-2}" text-anchor="end" font-size="10" fill="var(--muted)">dias de cocho</text>`;
   const pe=pts.filter(p=>p[ke]!=null);
-  if(pe.length) g+=`<path d="${pe.map((p,i)=>(i?"L":"M")+x(p.dias)+","+y(p[ke])).join("")}" fill="none" stroke="var(--ink2)" stroke-width="2" stroke-dasharray="6 4"/>`;
-  g+=`<path d="${pts.map((p,i)=>(i?"L":"M")+x(p.dias)+","+y(p[k])).join("")}" fill="none" stroke="var(--s1)" stroke-width="2"/>`;
-  const maxCab=Math.max(...pts.map(p=>p.cab));
-  pts.forEach((p,i)=>{ g+=`<circle cx="${x(p.dias)}" cy="${y(p[k])}" r="${pts.length>60?3:4+3*Math.sqrt(p.cab/maxCab)}" fill="var(--s1)" stroke="var(--card)" stroke-width="2" data-i="${i}"/>`; });
-  box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Consumo médio por dias de cocho">${g}</svg><div class="tip"></div>`;
-  const tip=box.querySelector(".tip");
-  box.querySelectorAll("circle").forEach(c=>{ const p=pts[+c.dataset.i];
-    const show=()=>{ const b=box.getBoundingClientRect(), cb=c.getBoundingClientRect();
-      tip.innerHTML=`<b>${p.dias} dias de cocho</b><br>${fmt(p[k])} ${un}${p[ke]!=null?" <small>(esperado "+fmt(p[ke])+")</small>":""}<br>${p.cab.toLocaleString("pt-BR")} cab · ${p.nBaias} baia${p.nBaias>1?"s":""}${p.diaria!=null?"<br>diária "+brl(p.diaria):""}`;
-      tip.style.left=(cb.left-b.left+cb.width/2)+"px"; tip.style.top=(cb.top-b.top)+"px"; tip.style.opacity=1; };
-    c.onmouseenter=show; c.onclick=show; c.onmouseleave=()=>tip.style.opacity=0; });
+  if(pe.length) g+=`<path d="${pe.map((p,i)=>(i?"L":"M")+x(p.dias)+","+y(p[ke])).join("")}" fill="none" stroke="var(--ink2)" stroke-width="1.5" stroke-dasharray="6 4"/>`;
+  g+=`<path d="${pts.map((p,i)=>(i?"L":"M")+x(p.dias)+","+y(p[k])).join("")}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>`;
+  if(pts.length<=40) pts.forEach(p=>g+=`<circle cx="${x(p.dias)}" cy="${y(p[k])}" r="3" fill="var(--accent)"/>`);
+  g+=`<line class="cross" x1="0" x2="0" y1="${m.t}" y2="${H-m.b}" stroke="var(--ink2)" opacity="0"/><circle class="foco" r="5" fill="var(--secondary)" stroke="var(--primary)" stroke-width="2.5" opacity="0"/>`+
+     `<rect class="hit" x="${m.l}" y="${m.t}" width="${W-m.l-m.r}" height="${H-m.t-m.b}" fill="transparent"/>`;
+  box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Curva de consumo do confinamento por dias de cocho">${g}</svg><div class="tip"></div>`;
+  if(leg) leg.innerHTML=`<span><i class="line" style="background:var(--accent)"></i>${k==="pv"?"%PV":"kg MS/cab"} · média das baias</span>`+(pe.length?`<span><i class="dash"></i>curva esperada</span>`:"");
+  const hit=box.querySelector(".hit"), tip=box.querySelector(".tip"), cross=box.querySelector(".cross"), foco=box.querySelector(".foco"), svg=box.querySelector("svg");
+  const mover=ev=>{
+    const b=svg.getBoundingClientRect(), sx=(ev.clientX-b.left)*W/b.width;
+    const d=Math.round(dmin+(sx-m.l)/(W-m.l-m.r)*(dmax-dmin));
+    const p=pts.reduce((best,q)=>Math.abs(q.dias-d)<Math.abs(best.dias-d)?q:best, pts[0]);
+    cross.setAttribute("x1",x(p.dias)); cross.setAttribute("x2",x(p.dias)); cross.setAttribute("opacity",.45);
+    foco.setAttribute("cx",x(p.dias)); foco.setAttribute("cy",y(p[k])); foco.setAttribute("opacity",1);
+    tip.innerHTML=`<b>${p.dias} dias de cocho</b><br>${fmt(p[k])} ${un}${p[ke]!=null?" <small>(esperado "+fmt(p[ke])+")</small>":""}<br>${p.cab.toLocaleString("pt-BR")} cab · ${p.nBaias} baia${p.nBaias>1?"s":""}${p.diaria!=null?"<br>diária "+brl(p.diaria):""}`;
+    tip.style.left=(x(p.dias)*b.width/W)+"px"; tip.style.top=(y(p[k])*b.height/H)+"px"; tip.style.opacity=1; };
+  hit.addEventListener("pointermove",mover); hit.addEventListener("pointerdown",mover);
+  hit.addEventListener("pointerleave",()=>{ tip.style.opacity=0; cross.setAttribute("opacity",0); foco.setAttribute("opacity",0); });
 }
 let vistoriaIr = null;
 window.addEventListener("scroll",()=>{ const tp=$("#vtTopo"); if(tp && S.tab==="vistoria") tp.classList.toggle("preso", tp.getBoundingClientRect().top<=0.5 && window.scrollY>40); },{passive:true});
