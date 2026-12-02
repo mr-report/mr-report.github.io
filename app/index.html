@@ -307,6 +307,7 @@ td.l,th.l{text-align:left}
       <div class="an-filters">
         <select id="aSexo" aria-label="Sexo"><option value="">Todos os sexos</option><option>Macho</option><option>Fêmea</option></select>
         <select id="aDieta" aria-label="Dieta"></select>
+        <select id="aRaca" aria-label="Raça"></select>
         <select id="aStatus" aria-label="Status">
           <option value="">Todos os status</option>
           <option value="alerta">Com alerta (alto + médio)</option>
@@ -320,12 +321,13 @@ td.l,th.l{text-align:left}
       </div>
       <div class="kpis" id="anKpis"></div>
       <div class="card" style="margin-bottom:12px">
-        <h3>Mapa de variação do consumo <small id="heatSub">MS do dia × média dos dias anteriores do relatório, por relatório · toque numa célula para abrir a baia</small></h3>
+        <div class="vt-sec-h"><h3 style="margin:0">Mapa de variação do consumo <small id="heatSub"></small></h3>
+          <div class="seg" id="hmMod"><button data-m="media">× média dos últimos dias</button><button data-m="ontem">× dia anterior</button></div></div>
         <div class="heat" id="anHeat"></div>
       </div>
-      <div class="an-grid c2">
-        <div class="card"><h3>Alertas do dia</h3><div class="alerts an-scroll" id="anAlerts"></div></div>
+      <div class="an-grid">
         <div class="card"><div class="vt-sec-h"><h3 style="margin:0" id="scTit">Consumo × dias de cocho</h3><div class="seg" id="scMod"><button data-m="ms">kg MS</button><button data-m="pv">%PV</button></div></div><div class="chart" id="anScatter"></div><div class="legend" id="anScatterLeg"></div></div>
+        <div class="card"><h3>Alertas do dia</h3><div class="alerts an-scroll" id="anAlerts"></div></div>
       </div>
       <div class="an-grid c2b">
         <div class="card"><div class="vt-sec-h"><h3 style="margin:0">Comparar curvas de consumo <small>escolha até 6 baias</small></h3><div class="seg" id="cmpMod"><button data-m="ms">kg MS</button><button data-m="pv">%PV</button></div></div><div class="cmp-sel" id="anCmpSel"></div><div class="chart" id="anCmp"></div><div class="legend" id="anCmpLeg"></div></div>
@@ -1004,16 +1006,16 @@ function renderVistoria(){
         </div>
       </section>
       <section class="vt-sec">
+        <div class="tiles t2">
+          <div class="tile"><span>Dias de cocho</span><b>${r.dias_conf??"–"}</b><small>entrada ${esc(r.dt_entrada||"–")}${r.dt_abate?" · abate "+esc(r.dt_abate):""}</small></div>
+          <div class="tile"><span>Dias na dieta atual</span><b>${r.racao_dias??"–"}</b><small title="${esc(r.racao)}">${esc(r.racao)}</small></div>
+        </div>
+      </section>
+      <section class="vt-sec">
         <h3>Comparação do consumo (MS)</h3>
         <div class="tiles t2">
           <div class="tile cmp ${nO}"><span>vs ontem</span><b class="${dirCls(r.dOntem)}">${seta(r.dOntem)}${pct(r.dOntem)}</b><small>${r.ms_1d==null?"sem relatório de ontem":"ontem "+fmt(r.ms_1d)+" kg · limite ±"+L.ontem+"%"}</small></div>
           <div class="tile cmp ${n5}"><span>vs média ${r.janela||5} dias</span><b class="${dirCls(r.d5)}">${seta(r.d5)}${pct(r.d5)}</b><small>média ${fmt(r.ms_5d)} kg · limite ±${L.cinco}%</small></div>
-        </div>
-      </section>
-      <section class="vt-sec">
-        <div class="tiles t2">
-          <div class="tile"><span>Dias de cocho</span><b>${r.dias_conf??"–"}</b><small>entrada ${esc(r.dt_entrada||"–")}${r.dt_abate?" · abate "+esc(r.dt_abate):""}</small></div>
-          <div class="tile"><span>Dias na dieta atual</span><b>${r.racao_dias??"–"}</b><small title="${esc(r.racao)}">${esc(r.racao)}</small></div>
         </div>
       </section>
       ${r.temCocho ? `<section class="vt-sec">
@@ -1042,8 +1044,8 @@ ${r.temCocho?`      <section class="vt-sec">
   </div>`;
   V.dir="";
   const ir=d=>{ const n=i+d; if(n<0||n>=R.length) return; V.curral=R[n].curral; V.dir=d>0?"anim-l":"anim-r";
-    const topo=$("#tab-vistoria").getBoundingClientRect().top+window.scrollY-16;   // volta para o começo da baia, sem sair do lugar se já estiver em cima
-    renderVistoria(); if(window.scrollY>topo) window.scrollTo({top:topo,behavior:"instant"}); };
+    const y=window.scrollY;                       // mantém a tela onde está (mesma altura na próxima baia)
+    renderVistoria(); window.scrollTo({top:y,behavior:"instant"}); requestAnimationFrame(()=>window.scrollTo({top:y,behavior:"instant"})); };
   $("#vtPrev").onclick=()=>ir(-1); $("#vtNext").onclick=()=>ir(1);
   $("#vtPick").onclick=abrirSeletor;
   $("#vtSo").onchange=e=>{ V.soAlerta=e.target.checked; renderVistoria(); };
@@ -1269,15 +1271,19 @@ function renderBaias(){
 }
 marcarUnid();
 function anRows(){
-  const sx=$("#aSexo").value, d=$("#aDieta").value, st=$("#aStatus").value, q=$("#aBusca").value.trim().toLowerCase();
-  return S.rows.filter(r=>(!sx||r.sexo===sx)&&(!d||r.racao===d)&&(!q||String(r.curral).toLowerCase().includes(q))&&
+  const sx=$("#aSexo").value, d=$("#aDieta").value, rc=$("#aRaca").value, st=$("#aStatus").value, q=$("#aBusca").value.trim().toLowerCase();
+  return S.rows.filter(r=>(!sx||r.sexo===sx)&&(!d||r.racao===d)&&(!rc||(r.raca||"")===rc)&&(!q||String(r.curral).toLowerCase().includes(q))&&
     (!st || (st==="alerta"&&r.sev!=="ok") || (st==="alto"&&r.sev==="alto") || (st==="ok"&&r.sev==="ok")));
 }
-["#aSexo","#aDieta","#aStatus","#aBusca"].forEach(s=>["input","change"].forEach(ev=>$(s).addEventListener(ev,()=>renderAnalise())));
+["#aSexo","#aDieta","#aRaca","#aStatus","#aBusca"].forEach(s=>["input","change"].forEach(ev=>$(s).addEventListener(ev,()=>renderAnalise())));
 function renderAnalise(){
   if(!S.rows) return;
   const dietas=[...new Set(S.rows.map(r=>r.racao))].sort(), cur=$("#aDieta").value;
   $("#aDieta").innerHTML=`<option value="">Todas as dietas</option>`+dietas.map(d=>`<option ${d===cur?"selected":""}>${esc(d)}</option>`).join("");
+  // raça: só aparece quando o relatório traz (Feed Manager e FarmTell)
+  const racas=[...new Set(S.rows.map(r=>r.raca).filter(Boolean))].sort(), curR=$("#aRaca").value;
+  $("#aRaca").innerHTML=`<option value="">Todas as raças</option>`+racas.map(x=>`<option ${x===curR?"selected":""}>${esc(x)}</option>`).join("");
+  $("#aRaca").classList.toggle("hidden", !racas.length); if(!racas.length) $("#aRaca").value="";
   const R=anRows();
   $("#aResumo").textContent = R.length===S.rows.length ? "" : `${R.length} de ${S.rows.length} baias`;
   renderKpis(R); renderAlertas(R); renderScatter(R); renderHeat(R); renderCmp(R); renderDietas(R);
@@ -1315,7 +1321,7 @@ function renderAlertas(R){
   $("#anAlerts").querySelectorAll(".alert").forEach(el=>{ el.onclick=()=>openBaia(el.dataset.cur); el.onkeydown=e=>{ if(e.key==="Enter") openBaia(el.dataset.cur); }; });
 }
 /* escolha kg MS | %PV dos gráficos da Análise (lembrada no aparelho) */
-const GM = { sc: LS.get("gmSc")||"pv", cmp: LS.get("gmCmp")||"ms" };
+const GM = { sc: LS.get("gmSc")||"pv", cmp: LS.get("gmCmp")||"ms", hm: LS.get("gmHm")||"media" };
 function ligarModos(){
   [["#scMod","sc","gmSc",()=>renderScatter(anRows())],["#cmpMod","cmp","gmCmp",()=>renderCmp(anRows())]].forEach(([sel,k,ls,fn])=>{
     document.querySelectorAll(sel+" button").forEach(b=>{ b.classList.toggle("on",b.dataset.m===GM[k]);
@@ -1328,7 +1334,7 @@ function renderScatter(R){
   if(!R.length){ box.innerHTML=""; $("#anScatterLeg").innerHTML=""; return; }
   const cfg=getConfig(S.farm), emPV = GM.sc==="pv", campo = emPV ? "cons_dia_pv" : "cons_dia_ms";
   $("#scTit").innerHTML = `Consumo × dias de cocho <small>${emPV?"%PV · tracejado = curva esperada":"kg MS/cab"}</small>`;
-  const W=Math.max(320,box.clientWidth||600), H=W<560?250:290, m={l:40,r:12,t:12,b:34};
+  const W=Math.max(320,box.clientWidth||600), H=W<560?300:420, m={l:40,r:12,t:12,b:34};
   const maxD=Math.max(...R.map(r=>r.dias_conf))+10, minD=0;
   const vals=R.map(r=>r[campo]).concat(emPV ? R.map(r=>r.pvEsp).filter(v=>v!=null) : []);
   const folga=emPV?0.2:0.8, passoY=passoBonito(Math.max(...vals)-Math.min(...vals)+2*folga);
@@ -1377,11 +1383,17 @@ function renderHeat(R){
   const datas=datasAte(S.farm,S.data).slice(-14);
   if(!R.length){ box.innerHTML=""; return; }
   if(datas.length<2){ box.innerHTML=`<div class="empty">O mapa aparece a partir do 2º relatório. Hoje há ${datas.length}.</div>`; return; }
-  const rel=DATA[S.farm].relatorios;
+  const rel=DATA[S.farm].relatorios, todas=datasAte(S.farm,S.data), ontem=GM.hm==="ontem";
+  document.querySelectorAll("#hmMod button").forEach(b=>{ b.classList.toggle("on", b.dataset.m===GM.hm); b.onclick=()=>{ GM.hm=b.dataset.m; LS.set("gmHm",GM.hm); renderHeat(anRows()); }; });
+  $("#heatSub").textContent = (ontem ? "MS do dia × MS do dia anterior" : "MS do dia × média dos últimos dias do relatório") + " · toque numa célula para abrir a baia";
+  // base da comparação: média curta do relatório, ou o consumo do dia anterior (do próprio relatório ou do relatório da véspera)
+  const base=(x,d)=>{ if(!ontem) return x.ms_5d ? {v:x.ms_5d, txt:`média ${x.janela||5} dias`} : null;
+    if(x.ms_1d) return {v:x.ms_1d, txt:"dia anterior"};
+    const k=todas.indexOf(d), a=k>0?acharBaia(rel[todas[k-1]],x):null; return a&&a.cons_dia_ms ? {v:a.cons_dia_ms, txt:"relatório de "+todas[k-1].slice(0,5)} : null; };
   const linhas=[...R].sort(ordCurral).map(r=>{
-    const cel=datas.map(d=>{ const x=acharBaia(rel[d],r); if(!x||!x.ms_5d) return `<td class="vazio" title="sem dado em ${d}"></td>`;
-      const vp=(x.cons_dia_ms-x.ms_5d)/x.ms_5d*100, vk=x.cons_dia_ms-x.ms_5d;
-      return `<td style="background:${UNID==="kg"?corHeat(vk,ESC_KG):corHeat(vp)}" title="${esc(r.curral)} · ${d}: ${fmt(x.cons_dia_ms)} kg MS (${varF(vp,vk)} × média ${x.janela||5} dias)" data-cur="${esc(r.curral)}" data-d="${d}"></td>`; }).join("");
+    const cel=datas.map(d=>{ const x=acharBaia(rel[d],r), b=x&&x.cons_dia_ms!=null?base(x,d):null; if(!b) return `<td class="vazio" title="sem dado em ${d}"></td>`;
+      const vp=(x.cons_dia_ms-b.v)/b.v*100, vk=x.cons_dia_ms-b.v;
+      return `<td style="background:${UNID==="kg"?corHeat(vk,ESC_KG):corHeat(vp)}" title="${esc(r.curral)} · ${d}: ${fmt(x.cons_dia_ms)} kg MS (${varF(vp,vk)} × ${b.txt})" data-cur="${esc(r.curral)}" data-d="${d}"></td>`; }).join("");
     return `<tr><td class="lbl">${esc(r.curral)}</td>${cel}</tr>`;
   }).join("");
   box.innerHTML=`<table><thead><tr><th></th>${datas.map(d=>`<th>${d.slice(0,5)}</th>`).join("")}</tr></thead><tbody>${linhas}</tbody></table>
