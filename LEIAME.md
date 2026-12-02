@@ -139,6 +139,11 @@ pedir ao GitHub que rode o robô.
    cópias na leitura). Fazenda sem e-mail configurado: o PDF enviado pelo app fica só 30 dias.
 4. Todos com acesso à fazenda veem a aba.
 
+### 10. Relatórios antigos enviados depois
+Rode `supabase/09_lista_relatorios.sql`. Com ele o app compara a lista de relatórios do servidor com a do aparelho e
+baixa só os dias que faltam ou foram reenviados (inclusive históricos antigos carregados de uma vez). Sem ele, o app
+baixa o período inteiro a cada atualização (funciona, mas gasta mais internet).
+
 ## Manutenção
 - **Nova fazenda**: no app, aba **Fazendas (ADM) → + Nova fazenda**. Preencha nome, senha da equipe, e-mail e senha de app.
   Não precisa mexer no Supabase nem no GitHub.

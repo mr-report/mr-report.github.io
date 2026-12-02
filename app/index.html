@@ -437,10 +437,22 @@ function montar(fid, c){
 async function sincronizar(fid){
   const c = (await IDB.get("dados:"+fid)) || { baias:[], relatorios:[] };
   const ultimo = (c.relatorios||[]).reduce((m,r)=>r.data_ref>m?r.data_ref:m, "");
-  let desde = isoHoje(-DIAS_HIST);
-  if(ultimo){ const d = new Date(ultimo+"T12:00:00"); d.setDate(d.getDate()-3); const x = d.toISOString().slice(0,10); if(x>desde) desde = x; }
-  const r = await rpc("dados", {p_token: S.sessao.token, p_fazenda: fid, p_desde: desde});
   const corte = isoHoje(-DIAS_HIST);
+  let desde = corte, servidor = null;
+  if(ultimo){
+    const d = new Date(ultimo+"T12:00:00"); d.setDate(d.getDate()-3); const x = d.toISOString().slice(0,10); if(x>desde) desde = x;
+    // compara com a lista do servidor: dia que falta no aparelho ou que foi reenviado (mesmo antigo) também é baixado
+    try{
+      servidor = await rpc("lista_relatorios", {p_token: S.sessao.token, p_fazenda: fid});
+      const local = new Map((c.relatorios||[]).map(x=>[x.data_ref, x.processado_em||""]));
+      servidor.forEach(x=>{ if(x.data_ref < corte) return;
+        if(!local.has(x.data_ref) || String(x.processado_em||"") > local.get(x.data_ref)) { if(x.data_ref < desde) desde = x.data_ref; } });
+    }catch(e){
+      if(e.cod==="sessao" || e.cod==="offline") throw e;
+      desde = corte;                       // banco sem o 09: baixa o período todo para não deixar dias de fora
+    }
+  }
+  const r = await rpc("dados", {p_token: S.sessao.token, p_fazenda: fid, p_desde: desde});
   const novo = {
     nome: r.fazenda ? r.fazenda.nome : (c.nome || fid),
     sistema: (r.fazenda && r.fazenda.sistema) || c.sistema || "tgc",
@@ -448,6 +460,8 @@ async function sincronizar(fid){
     relatorios: (c.relatorios||[]).filter(x=>x.data_ref < desde && x.data_ref >= corte).concat(r.relatorios||[]),
     config: r.config, config_atualizado_em: r.config_atualizado_em, config_atualizado_por: r.config_atualizado_por, gerado_em: r.gerado_em
   };
+  if(servidor){ const existe = new Set(servidor.map(x=>x.data_ref));
+    novo.baias = novo.baias.filter(b=>existe.has(b.data_ref)); novo.relatorios = novo.relatorios.filter(x=>existe.has(x.data_ref)); }
   await IDB.set("dados:"+fid, novo);
   montar(fid, novo);
   return novo;
