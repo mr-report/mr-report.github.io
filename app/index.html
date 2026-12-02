@@ -168,6 +168,14 @@ body.na-vistoria header{position:static}
 .vt,.vt-card,.vt-sec{min-width:0;max-width:100%}.vt-card .tablewrap{max-width:100%}
 #gTab td:nth-child(2){white-space:normal;min-width:110px;max-width:260px;text-align:left}
 .vt-card table td.l{max-width:170px;overflow:hidden;text-overflow:ellipsis}
+.vt-fbox{margin:0 0 18px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.vt-fbox summary{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;cursor:pointer;list-style:none;font-weight:600;color:var(--primary)}
+.vt-fbox summary::-webkit-details-marker{display:none}.vt-fbox summary>span:first-child::after{content:" ▾";color:var(--muted)}.vt-fbox[open] summary>span:first-child::after{content:" ▴"}
+.vf-n{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:10px;background:var(--secondary);color:#023577;font-size:12px;margin-left:4px}
+.vt-filtros{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:center;padding:0 14px 12px}
+.vt-filtros select{width:100%;font:inherit;font-size:14px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+.vf-chk{display:flex;gap:6px;align-items:center;font-size:14px;color:var(--ink2)}.vf-res{font-size:13px;color:var(--ink2);font-weight:400}
+.linkbtn{border:0;background:none;color:var(--primary);text-decoration:underline;cursor:pointer;font:inherit;padding:0}
 .g-filtros{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:4px 0 8px;font-size:13px;color:var(--ink2)}
 .g-filtros input[type=date]{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 8px;margin-left:4px}
 .g-cats{position:relative}.g-cats summary{cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--card);color:var(--ink);list-style:none;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -966,7 +974,36 @@ function desenharCurva(box, legEl, noteEl, r, modo, H){
    VISTORIA – uma baia por vez, troca com arrastar o dedo ou setas
    ===================================================================== */
 const V = { curral:null, soAlerta:false, modo:"ms", dir:"" };
-function vistoriaLista(){ let R=[...S.rows].sort(ordCurral); if(V.soAlerta) R=R.filter(r=>r.sev!=="ok"); return R; }
+/* filtros da Vistoria: valem para a lista de baias e para a Baia geral */
+const VF = { sexo:"", dieta:"", raca:"" };
+function passaFiltroV(r, cfg){
+  const sx = r.sexo || (cfg && cfg.categorias[String(r.ct)]) || "";
+  return (!VF.sexo || sx===VF.sexo) && (!VF.dieta || r.racao===VF.dieta) && (!VF.raca || (r.raca||"")===VF.raca);
+}
+function vistoriaFiltradas(){ return S.rows.filter(r=>passaFiltroV(r)); }
+function vistoriaLista(){ let R=vistoriaFiltradas().sort(ordCurral); if(V.soAlerta) R=R.filter(r=>r.sev!=="ok"); return R; }
+function filtrosVistoriaHTML(){
+  const dietas=[...new Set(S.rows.map(r=>r.racao).filter(Boolean))].sort(), racas=[...new Set(S.rows.map(r=>r.raca).filter(Boolean))].sort();
+  if(VF.dieta && !dietas.includes(VF.dieta)) VF.dieta=""; if(VF.raca && !racas.includes(VF.raca)) VF.raca="";
+  const n=vistoriaLista().length, ativos=[VF.sexo,VF.dieta,VF.raca].filter(Boolean).length+(V.soAlerta?1:0);
+  return `<details class="vt-fbox" id="vfBox" ${V.filtAberto?"open":""}><summary><span>Filtros${ativos?` <b class="vf-n">${ativos}</b>`:""}</span>
+      <span class="vf-res">${ativos?`${n} de ${S.rows.length} baias`:"todas as baias"}</span></summary>
+    <div class="vt-filtros">
+    <select id="vfSexo" aria-label="Sexo"><option value="">Todos os sexos</option>${["Macho","Fêmea"].map(s=>`<option ${VF.sexo===s?"selected":""}>${s}</option>`).join("")}</select>
+    <select id="vfDieta" aria-label="Dieta"><option value="">Todas as dietas</option>${dietas.map(d=>`<option ${VF.dieta===d?"selected":""}>${esc(d)}</option>`).join("")}</select>
+    ${racas.length?`<select id="vfRaca" aria-label="Raça"><option value="">Todas as raças</option>${racas.map(x=>`<option ${VF.raca===x?"selected":""}>${esc(x)}</option>`).join("")}</select>`:""}
+    <label class="vf-chk"><input type="checkbox" id="vtSo" ${V.soAlerta?"checked":""}> Só baias com alerta</label>
+    ${ativos?`<button class="linkbtn" id="vfLimpar">limpar filtros</button>`:""}
+  </div></details>`;
+}
+function ligarFiltrosVistoria(){
+  const mudou=()=>{ V.dir=""; V.filtAberto=true; renderVistoria(); };
+  $("#vfBox").ontoggle=e=>{ V.filtAberto=e.target.open; };
+  $("#vfSexo").onchange=e=>{ VF.sexo=e.target.value; mudou(); };
+  $("#vfDieta").onchange=e=>{ VF.dieta=e.target.value; mudou(); };
+  if($("#vfRaca")) $("#vfRaca").onchange=e=>{ VF.raca=e.target.value; mudou(); };
+  if($("#vfLimpar")) $("#vfLimpar").onclick=()=>{ VF.sexo=VF.dieta=VF.raca=""; V.soAlerta=false; mudou(); };
+}
 const GERAL = "__geral__";
 function renderVistoria(){
   const el=$("#tab-vistoria"); if(!el || !S.rows) return;
@@ -980,6 +1017,7 @@ function renderVistoria(){
   const ord=ehGeral?[]:[...r.checks].sort((a,b)=>SEV[b.sev]-SEV[a.sev]);
   const nBaias=R.length-1;
   el.innerHTML=`<div class="vt">
+    ${filtrosVistoriaHTML()}
     <div class="vt-topo" id="vtTopo">
     <div class="vt-nav">
       <button class="vt-arrow" id="vtPrev" aria-label="Baia anterior" ${i===0?"disabled":""}>‹</button>
@@ -1040,7 +1078,7 @@ ${r.temCocho?`      <section class="vt-sec">
       <details class="vt-sec" ${r.alertas.length?"":""}><summary>Verificações ${r.alertas.length?`<span class="chip ${r.sev}">${r.alertas.length} alerta${r.alertas.length>1?"s":""}</span>`:`<span class="chip ok">tudo certo</span>`}</summary>
         <div style="margin-top:6px">${ord.map(c=>`<div class="check"><div class="ico ${c.sev}">${c.sev==="ok"?"✓":"!"}</div><div><b>${esc(c.titulo)}</b><p>${esc(c.texto)}</p></div></div>`).join("")}</div></details>
     </div>`}
-    <div class="vt-foot"><label><input type="checkbox" id="vtSo" ${V.soAlerta?"checked":""}> Só baias com alerta</label><span>arraste para os lados ↔</span></div>
+    <div class="vt-foot"><span></span><span>arraste para os lados ↔</span></div>
   </div>`;
   V.dir="";
   const ir=d=>{ const n=i+d; if(n<0||n>=R.length) return; V.curral=R[n].curral; V.dir=d>0?"anim-l":"anim-r";
@@ -1048,7 +1086,8 @@ ${r.temCocho?`      <section class="vt-sec">
     renderVistoria(); window.scrollTo({top:y,behavior:"instant"}); requestAnimationFrame(()=>window.scrollTo({top:y,behavior:"instant"})); };
   $("#vtPrev").onclick=()=>ir(-1); $("#vtNext").onclick=()=>ir(1);
   $("#vtPick").onclick=abrirSeletor;
-  $("#vtSo").onchange=e=>{ V.soAlerta=e.target.checked; renderVistoria(); };
+  $("#vtSo").onchange=e=>{ V.soAlerta=e.target.checked; V.dir=""; V.filtAberto=true; renderVistoria(); };
+  ligarFiltrosVistoria();
   document.querySelectorAll("#vtSeg button").forEach(b=>b.onclick=()=>{ V.modo=b.dataset.m; renderVistoria(); });
   // arrastar o dedo (fora do gráfico, que tem o próprio toque)
   const card=$("#vtCard"); let t0=null;
@@ -1083,7 +1122,7 @@ const brParaIso = s => { const [d,m,y]=s.split("/"); return `${y}-${m}-${d}`; };
 function linhasPeriodo(de, ate, cats){
   const cfg=getConfig(S.farm), out=[];
   Object.entries(DATA[S.farm].relatorios).forEach(([d,rs])=>{ const iso=brParaIso(d); if((de&&iso<de)||(ate&&iso>ate)) return;
-    rs.forEach(r=>{ if(cats && !cats.includes(String(r.ct))) return; const c=custoDe(cfg,r.racao);
+    rs.forEach(r=>{ if(cats && !cats.includes(String(r.ct))) return; if(!passaFiltroV(r, cfg)) return; const c=custoDe(cfg,r.racao);
       out.push({...r, diaria: c!=null&&r.cons_dia_ms!=null ? c*r.cons_dia_ms + (cfg.custoOp>0?cfg.custoOp:0) : null}); }); });
   return out;
 }
@@ -1103,7 +1142,9 @@ function filtrosCurvaGeral(cfg){
   </div>`;
 }
 function geralHTML(){
-  const R=S.rows, cfg=getConfig(S.farm);
+  const R=vistoriaFiltradas(), cfg=getConfig(S.farm);
+  if(!R.length) return `<div class="vt-head"><div><b>Confinamento geral</b><small>nenhuma baia com esses filtros</small></div></div>
+    <p class="note">Nenhuma baia tem animais com os filtros escolhidos. Toque em “limpar” para ver todas.</p>`;
   const cab=R.reduce((s,r)=>s+r.cab,0), vO=varCampo(R,"ms_1d"), v5=varCampo(R,"ms_5d");
   const pv=media(R,"cons_dia_pv"), esp=media(R.filter(r=>r.pvEsp!=null),"pvEsp");
   const nA=R.filter(r=>r.sev==="alto").length, nM=R.filter(r=>r.sev==="medio").length;
@@ -1167,6 +1208,7 @@ function geralHTML(){
       </section>`;
 }
 function ligarGeral(){
+  if(!$("#gChart")) return;                 // filtros sem nenhuma baia
   document.querySelectorAll("#gSeg button").forEach(b=>b.onclick=()=>{ G.modo=b.dataset.m; renderVistoria(); });
   $("#gDe").onchange=e=>{ G.de=e.target.value||null; renderVistoria(); };
   $("#gAte").onchange=e=>{ G.ate=e.target.value||null; renderVistoria(); };
