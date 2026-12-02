@@ -171,6 +171,7 @@ body.na-vistoria header{position:static}
 .seg-per{margin:2px 0 6px;flex-wrap:wrap}.seg-per button{padding:5px 10px;font-size:13px}
 .eixo-grid{display:grid;grid-template-columns:90px minmax(0,140px) minmax(0,140px);gap:8px 10px;align-items:center;font-size:14px}
 .eixo-grid b{font-size:12px;color:var(--ink2);font-weight:600}.eixo-grid input{width:100%}
+.aviso-zero{display:block;color:#8a6100;margin-top:2px}
 .vt-fbox{margin:0 0 18px;background:var(--card);border:1px solid var(--line);border-radius:12px}
 .vt-fbox summary{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;cursor:pointer;list-style:none;font-weight:600;color:var(--primary)}
 .vt-fbox summary::-webkit-details-marker{display:none}.vt-fbox summary>span:first-child::after{content:" ▾";color:var(--muted)}.vt-fbox[open] summary>span:first-child::after{content:" ▴"}
@@ -438,9 +439,16 @@ const NOME_SIST = {tgc:"TGC", feedmanager:"Feed Manager", farmtell:"FarmTell"};
 function montar(fid, c){
   const rel = {}, info = {};
   (c.relatorios||[]).forEach(x=>{ info[isoParaBR(x.data_ref)] = {janela:x.janela_media||5, sistema:x.sistema||"tgc"}; });
+  const zero = v => v!=null && +v===0;
   (c.baias||[]).forEach(b=>{
-    const k = isoParaBR(b.data_ref), i = info[k] || {janela:5, sistema:"tgc"};
-    (rel[k] = rel[k] || []).push({...b, lote: b.lote==null?b.lote:String(b.lote), janela:i.janela, sistema:i.sistema,
+    const k = isoParaBR(b.data_ref), i = info[k] || (info[k] = {janela:5, sistema:"tgc"});
+    // baia com consumo 0,00 no dia não entra em nenhum cálculo (fica só registrada para o aviso)
+    if(zero(b.cons_dia_ms) || (b.cons_dia_ms==null && zero(b.cons_dia_mn))){ (i.zerados = i.zerados || []).push(String(b.curral)); return; }
+    // médias e "ontem" iguais a zero também não servem de base
+    const lim = x => zero(x) ? null : x;
+    (rel[k] = rel[k] || []).push({...b, ms_1d:lim(b.ms_1d), mn_1d:lim(b.mn_1d), ims_pv_1d:lim(b.ims_pv_1d),
+      ms_5d:lim(b.ms_5d), mn_5d:lim(b.mn_5d), ims_pv_5d:lim(b.ims_pv_5d),
+      lote: b.lote==null?b.lote:String(b.lote), janela:i.janela, sistema:i.sistema,
       dt_entrada: isoParaBRc(b.dt_entrada), dt_abate: isoParaBRc(b.dt_abate)});
   });
   DATA[fid] = { nome: c.nome, relatorios: rel, info };
@@ -1127,6 +1135,8 @@ function eixoY(modo, lo, hi){
   const a = e.min!=null && e.min!=="" ? +e.min : lo, b = e.max!=null && e.max!=="" ? +e.max : hi;
   return b>a ? [a,b] : [lo,hi];
 }
+const zeradosHoje = () => { const i = S.farm && DATA[S.farm] && DATA[S.farm].info[S.data]; return (i && i.zerados) || []; };
+const avisoZerados = () => { const z = zeradosHoje(); return z.length ? `${z.length} baia${z.length>1?"s":""} com consumo 0,00 fora dos cálculos: ${z.sort((a,b)=>a.localeCompare(b,"pt-BR",{numeric:true})).join(", ")}` : ""; };
 const dirCls = v => v==null||isNaN(v) ? "" : v>0.05 ? "up" : v<-0.05 ? "down" : "";
 
 /* ---------- Baia geral: panorama do confinamento ---------- */
@@ -1184,7 +1194,7 @@ function geralHTML(){
   const alertas=R.filter(r=>r.sev!=="ok").sort((a,b)=>SEV[b.sev]-SEV[a.sev]||ordCurral(a,b));
   return `
       <div class="vt-head">
-        <div><b>Confinamento geral · ${R.length} baias · ${cab.toLocaleString("pt-BR")} cab</b><small>${fmt(media(R,"dias_conf"),0)} dias de cocho em média · médias ponderadas pelo nº de cabeças</small></div>
+        <div><b>Confinamento geral · ${R.length} baias · ${cab.toLocaleString("pt-BR")} cab</b><small>${fmt(media(R,"dias_conf"),0)} dias de cocho em média · médias ponderadas pelo nº de cabeças</small>${avisoZerados()?`<small class="aviso-zero">⚠ ${esc(avisoZerados())}</small>`:""}</div>
         <span class="chip ${nA?"alto":nM?"medio":"ok"}">${nA+nM?nA+nM+" com alerta":"tudo certo"}</span>
       </div>
       <section class="vt-sec">
@@ -1365,7 +1375,7 @@ function renderAnalise(){
   $("#aRaca").innerHTML=`<option value="">Todas as raças</option>`+racas.map(x=>`<option ${x===curR?"selected":""}>${esc(x)}</option>`).join("");
   $("#aRaca").classList.toggle("hidden", !racas.length); if(!racas.length) $("#aRaca").value="";
   const R=anRows();
-  $("#aResumo").textContent = R.length===S.rows.length ? "" : `${R.length} de ${S.rows.length} baias`;
+  $("#aResumo").textContent = [R.length===S.rows.length ? "" : `${R.length} de ${S.rows.length} baias`, avisoZerados()].filter(Boolean).join(" · ");
   renderKpis(R); renderAlertas(R); renderScatter(R); renderHeat(R); renderCmp(R); renderDietas(R);
 }
 /* variação ponderada do consumo de MS de hoje contra o campo k, só nas baias que têm k */
