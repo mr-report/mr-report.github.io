@@ -100,7 +100,8 @@ th.com-dica{cursor:help}.i-dica{display:inline-grid;place-items:center;width:15p
 .dica-lim{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:8px 0 0}
 .rel-it{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid var(--line);padding:10px 0}
 .rel-it:first-child{border-top:0}.rel-txt{min-width:0}.rel-txt small{display:block;color:var(--ink2);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rel-acao{flex:none;text-align:right}.rel-acao .help{font-size:12px}
+.rel-acao{flex:none;text-align:right;display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.rel-rem{color:var(--crit)}.rel-it.removido .rel-txt b{text-decoration:line-through;color:var(--muted)}.rel-acao .help{font-size:12px}
 details.curva{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:6px 0;background:var(--card)}
 details.curva summary{cursor:pointer;font-size:14px;list-style:revert}
 details.curva[open] summary{margin-bottom:4px}
@@ -935,9 +936,12 @@ function desenharCurva(box, legEl, noteEl, r, modo, H){
   if(!box) return;
   let h=historico(S.farm,r), tr=trocasDeDieta(h); const cfg=getConfig(S.farm);
   // período escolhido (15, 30, 60 ou 90 dias até a data do relatório; 0 = tudo)
-  if(V.periodo>0 && h.length){ const corte=addDays(parseD(S.data), -(V.periodo-1));
-    h=h.filter(p=>p.dt>=corte); tr=tr.filter(x=>x.p.dt>=corte);
-    if(!h.length){ box.innerHTML=`<div class="empty">Sem consumo desta baia nos últimos ${V.periodo} dias.</div>`; if(legEl) legEl.innerHTML=""; if(noteEl) noteEl.innerHTML=""; return; } }
+  let ini=null, fim=null;
+  if(V.periodo>0){ ini=addDays(parseD(S.data), -(V.periodo-1)); }
+  else if(V.periodo<0){ if(V.de) ini=new Date(V.de+"T00:00:00"); if(V.ate) fim=new Date(V.ate+"T23:59:59"); }   // personalizado
+  if((ini||fim) && h.length){
+    h=h.filter(p=>(!ini||p.dt>=ini)&&(!fim||p.dt<=fim)); tr=tr.filter(x=>(!ini||x.p.dt>=ini)&&(!fim||x.p.dt<=fim));
+    if(!h.length){ box.innerHTML=`<div class="empty">Sem consumo desta baia ${V.periodo>0?"nos últimos "+V.periodo+" dias":"no período escolhido"}.</div>`; if(legEl) legEl.innerHTML=""; if(noteEl) noteEl.innerHTML=""; return; } }
   const key=modo==="pv"?"pv":"ms";
   const W=Math.max(280,box.clientWidth||520), m={l:40,r:10,t:24,b:28};
   if(!h.length){ box.innerHTML=`<div class="empty">Sem histórico para esta baia.</div>`; if(legEl) legEl.innerHTML=""; return; }
@@ -967,11 +971,12 @@ function desenharCurva(box, legEl, noteEl, r, modo, H){
   g+=`<path d="${pts.map((p,i)=>(i?"L":"M")+x(p.dias)+","+y(p[key])).join("")}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>`;
   const ult=pts[pts.length-1];
   if(pts.length<=40) pts.forEach(p=>g+=`<circle cx="${x(p.dias)}" cy="${y(p[key])}" r="3" fill="var(--accent)"/>`);
-  g+=`<circle cx="${x(ult.dias)}" cy="${y(ult[key])}" r="6" fill="var(--secondary)" stroke="var(--primary)" stroke-width="2.5"/>`;
+  const ehHoje = ult.dt && ult.dt.getTime()===parseD(S.data).getTime();      // no período personalizado o último ponto pode não ser hoje
+  g+=`<circle cx="${x(ult.dias)}" cy="${y(ult[key])}" r="6" fill="${ehHoje?"var(--secondary)":"var(--card)"}" stroke="var(--primary)" stroke-width="2.5"/>`;
   g+=`<line class="cross" x1="0" x2="0" y1="${m.t}" y2="${H-m.b}" stroke="var(--ink2)" opacity="0"/><rect class="hit" x="${m.l}" y="${m.t}" width="${W-m.l-m.r}" height="${H-m.t-m.b}" fill="transparent"/>`;
   box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Curva de consumo diário da baia ${esc(r.curral)}">${g}</svg><div class="tip"></div>`;
   if(legEl) legEl.innerHTML=`<span><i class="line" style="background:var(--accent)"></i>${key==="pv"?"%PV":"kg MS/cab"}</span>`+
-    `<span><i style="background:var(--secondary);border:2px solid var(--primary);width:9px;height:9px"></i>hoje</span>`+
+    `<span><i style="background:${ehHoje?"var(--secondary)":"var(--card)"};border:2px solid var(--primary);width:9px;height:9px"></i>${ehHoje?"hoje":"último dia do período"}</span>`+
     (espPts.length?`<span><i class="dash"></i>curva esperada</span>`:"")+
     (tr.length?`<span><i class="line" style="background:#a9ad00"></i>troca de dieta</span>`:"")+
     (pts.length<3?`<span>· o histórico cresce a cada relatório</span>`:"");
@@ -992,7 +997,7 @@ function desenharCurva(box, legEl, noteEl, r, modo, H){
 /* =====================================================================
    VISTORIA – uma baia por vez, troca com arrastar o dedo ou setas
    ===================================================================== */
-const V = { curral:null, soAlerta:false, modo:"ms", dir:"", periodo: +(LS.get("vtPer")||0) };
+const V = { curral:null, soAlerta:false, modo:"ms", dir:"", periodo: +(LS.get("vtPer")||0), de: LS.get("vtDe")||null, ate: LS.get("vtAte")||null };
 /* filtros da Vistoria: valem para a lista de baias e para a Baia geral */
 const VF = { sexo:"", dieta:"", raca:"" };
 function passaFiltroV(r, cfg){
@@ -1052,7 +1057,8 @@ function renderVistoria(){
       </div>
       <section class="vt-sec">
         <div class="vt-sec-h"><h3>Curva de consumo</h3><div class="seg" id="vtSeg"><button data-m="ms" class="${V.modo==="ms"?"on":""}">kg MS</button><button data-m="pv" class="${V.modo==="pv"?"on":""}">%PV</button></div></div>
-        <div class="seg seg-per" id="vtPer" role="group" aria-label="Período do gráfico">${[[15,"15 dias"],[30,"30 dias"],[60,"60 dias"],[90,"90 dias"],[0,"Tudo"]].map(([n,tx])=>`<button data-p="${n}" class="${V.periodo===n?"on":""}">${tx}</button>`).join("")}</div>
+        <div class="seg seg-per" id="vtPer" role="group" aria-label="Período do gráfico">${[[15,"15 dias"],[30,"30 dias"],[60,"60 dias"],[90,"90 dias"],[0,"Tudo"],[-1,"Personalizado"]].map(([n,tx])=>`<button data-p="${n}" class="${V.periodo===n?"on":""}">${tx}</button>`).join("")}</div>
+        <div class="g-filtros${V.periodo<0?"":" hidden"}" id="vtPerData"><label>De <input type="date" id="vtDe"></label><label>até <input type="date" id="vtAte"></label></div>
         <div class="chart" id="vtChart"></div><div class="legend" id="vtLeg"></div><div class="note" id="vtNote"></div>
       </section>
       <section class="vt-sec">
@@ -1116,8 +1122,14 @@ ${r.temCocho?`      <section class="vt-sec">
     if(Math.abs(dx)>55 && Math.abs(dx)>Math.abs(dy)*1.4 && Date.now()-t0.ts<800) ir(dx<0?1:-1); t0=null; },{passive:true});
   vistoriaIr = ir;
   if(ehGeral){ ligarGeral(); return; }
+  // período personalizado: datas limitadas aos relatórios guardados; sem escolha, últimos 30 dias até o relatório
+  { const ds=Object.keys(DATA[S.farm].relatorios).map(brParaIso).sort(), ref=brParaIso(S.data);
+    if(!V.de) V.de=addDays(parseD(S.data),-29).toISOString().slice(0,10); if(!V.ate) V.ate=ref;
+    [["#vtDe","de"],["#vtAte","ate"]].forEach(([sel,k])=>{ const i=$(sel); i.value=V[k]; i.min=ds[0]||""; i.max=ds[ds.length-1]||"";
+      i.onchange=()=>{ V[k]=i.value||null; LS.set(k==="de"?"vtDe":"vtAte",V[k]); desenharCurva($("#vtChart"),$("#vtLeg"),$("#vtNote"),r,V.modo,190); }; }); }
   document.querySelectorAll("#vtPer button").forEach(b=>b.onclick=()=>{ V.periodo=+b.dataset.p; LS.set("vtPer",V.periodo);
     document.querySelectorAll("#vtPer button").forEach(x=>x.classList.toggle("on",x===b));
+    $("#vtPerData").classList.toggle("hidden", V.periodo>=0);
     desenharCurva($("#vtChart"),$("#vtLeg"),$("#vtNote"),r,V.modo,190); });
   requestAnimationFrame(()=>desenharCurva($("#vtChart"),$("#vtLeg"),$("#vtNote"),r,V.modo,190));
 }
@@ -2185,6 +2197,7 @@ const ERROS_ARQ = {
   limite_pedidos:"Muitos pedidos de busca ao mesmo tempo. Espere os atuais terminarem.",
   arquivo_inexistente:"Arquivo não encontrado. Recarregue a lista."
 };
+ERROS_ARQ.remover_nao_instalado = "O botão Remover ainda não foi ativado no banco (arquivo 10_remover_relatorio.sql).";
 const msgArq = err => { const k=Object.keys(ERROS_ARQ).find(k=>err.message.includes(k)); return k?ERROS_ARQ[k]:err.message; };
 async function renderRelatorios(){
   const el=$("#tab-relatorios"); if(!el || !S.farm) return;
@@ -2208,10 +2221,12 @@ function desenharRelatorios(){
       : busc ? `<span class="help">Buscando no e-mail… (1 a 3 min)</span>`
       : a.no_email ? `<button class="btn ghost small" data-buscar="${a.id}">Buscar no e-mail</button>`
       : `<span class="help" title="Enviado antes desta versão ou sem e-mail configurado">original não guardado</span>`;
-    return `<div class="rel-it"><div class="rel-txt"><b>${dt(a.data_ref)}</b>${a.em_uso?' <span class="chip ok" title="É o PDF usado nas análises deste dia">em uso</span>':""}
+    const rem = !!a.removido_em;
+    return `<div class="rel-it${rem?" removido":""}"><div class="rel-txt"><b>${dt(a.data_ref)}</b>${a.em_uso?' <span class="chip ok" title="É o PDF usado nas análises deste dia">em uso</span>':""}${rem?' <span class="chip medio">removido</span>':""}
         <small>${esc(NOME_SIST[a.sistema]||a.sistema||"–")} · ${a.origem==="email"?"E-mail":"App"+(a.enviado_por?" ("+esc(a.enviado_por)+")":"")} · <span title="${esc(a.nome)}">${esc(a.nome)}</span>${a.tamanho?" · "+tam(a.tamanho):""}</small>
-        ${a.pedido_status==="erro"&&!busc&&!a.disponivel?`<small style="color:var(--crit)">${esc(a.pedido_detalhe||"")}</small>`:""}</div>
-      <div class="rel-acao">${acao}</div></div>`; };
+        ${a.pedido_status==="erro"&&!busc&&!a.disponivel?`<small style="color:var(--crit)">${esc(a.pedido_detalhe||"")}</small>`:""}
+        ${rem?`<small>Removido${a.removido_por?" por "+esc(a.removido_por):""} em ${new Date(a.removido_em).toLocaleDateString("pt-BR")} · fora das análises</small>`:""}</div>
+      <div class="rel-acao">${acao}${!rem && S.user && S.user.editor ? ` <button class="btn ghost small rel-rem" data-rem="${a.id}" title="Tirar este relatório das análises">Remover</button>`:""}</div></div>`; };
   el.innerHTML=`<div class="card">
     <h3 style="margin-top:0">Relatórios originais <small>${esc((DATA[S.farm]||{}).nome||"")}</small></h3>
     <p class="help">Os PDFs dos últimos 30 dias abrem na hora. Os mais antigos ficam guardados no e-mail da fazenda: toque em <b>Buscar no e-mail</b> e o robô traz o arquivo em 1 a 3 minutos.
@@ -2220,6 +2235,22 @@ function desenharRelatorios(){
     <div class="err" id="relMsg"></div></div>`;
   el.querySelectorAll("[data-abrir]").forEach(b=>b.onclick=()=>abrirArquivo(+b.dataset.abrir, b));
   el.querySelectorAll("[data-buscar]").forEach(b=>b.onclick=()=>buscarArquivo(+b.dataset.buscar));
+  el.querySelectorAll("[data-rem]").forEach(b=>b.onclick=()=>removerArquivo(+b.dataset.rem, b));
+}
+async function removerArquivo(id, btn){
+  const a=REL.lista.find(x=>x.id===id); if(!a) return;
+  const dia=a.data_ref?isoParaBR(a.data_ref):"?";
+  if(!confirm(`Remover o relatório de ${dia} (${a.nome})?\n\n`+(a.em_uso?`O dia ${dia} sai de todas as análises (consumos, médias, alertas e gráficos).\n`:"")+
+    "O PDF continua guardado e o robô não vai gravá-lo de novo. Para voltar com ele, envie o PDF de novo pelo Inserir PDF.")) return;
+  btn.disabled=true; btn.textContent="Removendo…";
+  try{
+    await rpc("remover_relatorio",{p_token:S.sessao.token,p_id:id});
+    await sincronizar(S.farm); _histCache.clear();
+    const ds=Object.keys(DATA[S.farm].relatorios);
+    if(!ds.includes(S.data)) S.data = ds.sort((x,y)=>dateKey(y).localeCompare(dateKey(x)))[0] || null;
+    mostrarFazenda(); setTab("relatorios");
+  }catch(err){ if(err.cod==="sessao") return alertaSessao(); btn.disabled=false; btn.textContent="Remover";
+    $("#relMsg").textContent = /remover_relatorio|PGRST202/.test(err.message) ? ERROS_ARQ.remover_nao_instalado : msgArq(err); }
 }
 async function abrirArquivo(id, btn){
   if(btn){ btn.disabled=true; btn.textContent="Baixando…"; }

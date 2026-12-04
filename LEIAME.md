@@ -144,6 +144,11 @@ Rode `supabase/09_lista_relatorios.sql`. Com ele o app compara a lista de relat�
 baixa só os dias que faltam ou foram reenviados (inclusive históricos antigos carregados de uma vez). Sem ele, o app
 baixa o período inteiro a cada atualização (funciona, mas gasta mais internet).
 
+### 11. Remover relatório
+Rode `supabase/10_remover_relatorio.sql` (depois do 08). Na aba Relatórios, administrador e técnico veem o botão
+"Remover": se era o PDF em uso, o dia sai das análises; o robô passa a ignorar aquele e-mail. O PDF continua guardado;
+para voltar, envie de novo pelo "Inserir PDF".
+
 ## Manutenção
 - **Nova fazenda**: no app, aba **Fazendas (ADM) → + Nova fazenda**. Preencha nome, senha da equipe, e-mail e senha de app.
   Não precisa mexer no Supabase nem no GitHub.
