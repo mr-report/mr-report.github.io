@@ -125,6 +125,7 @@ table.edit[data-pts] input{width:68px!important;min-width:0}
 .legend i.dash{width:16px;height:0;border-top:2px dashed var(--ink2);border-radius:0;vertical-align:3px;background:none}
 .note{font-size:12px;color:var(--ink2);margin-top:6px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--surface)}
+.vt-sec-h{flex-wrap:wrap;row-gap:6px}.seg{max-width:100%;flex-wrap:wrap}
 .seg button{border:0;background:transparent;padding:5px 11px;font-size:12px;cursor:pointer;color:var(--ink2);font-weight:600}
 .seg button.on{background:var(--primary);color:#fff}
 /* ---------- VISTORIA (celular) ---------- */
@@ -173,6 +174,9 @@ body.na-vistoria header{position:static}
 .eixo-grid{display:grid;grid-template-columns:90px minmax(0,140px) minmax(0,140px);gap:8px 10px;align-items:center;font-size:14px}
 .eixo-grid b{font-size:12px;color:var(--ink2);font-weight:600}.eixo-grid input{width:100%}
 .aviso-zero{display:block;color:#8a6100;margin-top:2px}
+.fz-card{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.fz-txt{min-width:0;overflow-wrap:anywhere}
+.fz-acoes{display:flex;flex-direction:column;gap:6px;align-items:flex-end;flex:none}
+@media (max-width:600px){ .fz-card{flex-direction:column} .fz-acoes{flex-direction:row;align-items:center;flex-wrap:wrap} .fz-item{flex-wrap:wrap} }
 .vt-fbox{margin:0 0 18px;background:var(--card);border:1px solid var(--line);border-radius:12px}
 .vt-fbox summary{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;cursor:pointer;list-style:none;font-weight:600;color:var(--primary)}
 .vt-fbox summary::-webkit-details-marker{display:none}.vt-fbox summary>span:first-child::after{content:" ▾";color:var(--muted)}.vt-fbox[open] summary>span:first-child::after{content:" ▴"}
@@ -219,6 +223,8 @@ details.vt-sec summary{cursor:pointer;font-weight:600;font-size:14px}
 @media (prefers-color-scheme:dark){.kpi .v{color:var(--ink)}}
 .kpi .s{font-size:12px;color:var(--ink2)}
 .an-grid{display:grid;gap:12px;margin-bottom:12px}
+.an-grid>*,.grid2>*,.card,.tablewrap,.heat,.chart{min-width:0;max-width:100%}
+.tab-pane,[id^="tab-"]{min-width:0;max-width:100%}
 @media(min-width:980px){.an-grid.c2{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)} .an-grid.c2b{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 .an-scroll{max-height:330px;overflow:auto}
 .alerts{display:grid;gap:8px}
@@ -1773,13 +1779,13 @@ async function renderFazendas(){
     <div class="row-actions" style="margin:0 0 12px"><button class="btn" id="fzNova">+ Nova fazenda</button></div>
     <div id="fzForm"></div>
     <div class="alerts">${FZ_LISTA.map(f=>`
-      <div class="card" style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
-        <div><b>${esc(f.nome)}</b> <small style="color:var(--ink2)">(${esc(f.id)})</small><br>
+      <div class="card fz-card">
+        <div class="fz-txt"><b>${esc(f.nome)}</b> <small style="color:var(--ink2)">(${esc(f.id)})</small><br>
           <span style="font-size:13px;color:var(--ink2)">${esc(f.email||"sem e-mail")} · ${f.ultimo_relatorio?"último relatório "+isoParaBR(f.ultimo_relatorio):"nenhum relatório ainda"}</span><br>
           <div style="margin-top:6px">${st(f)}</div>
           ${f.ultimo_evento && f.ultimo_evento.status!=="ok" ? `<div style="font-size:12px;color:var(--crit);margin-top:4px">${esc(f.ultimo_evento.detalhe||"")}</div>` : ""}
         </div>
-        <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
+        <div class="fz-acoes">
           <button class="btn ghost small" data-edit="${esc(f.id)}">Editar</button>
           <button class="btn ghost small" data-up="${esc(f.id)}" title="Enviar um ou vários PDFs de relatório (quando não chegarem pelo e-mail)">Inserir relatórios (PDF)</button>
         </div>
