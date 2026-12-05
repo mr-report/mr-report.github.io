@@ -11,7 +11,7 @@ jobs:
   manter:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: |
           date -u +"%Y-%m-%dT%H:%M:%SZ" > .ultima-atividade
           git config user.name "robo-cocho"
