@@ -585,6 +585,8 @@ function txtAjuste(cfg, aj, ajPct){
   if(cfg.escoreUnid==="%") return pct(aj,0);
   return (aj>0?"+":"")+fmt(aj,2)+" kg MS"+(ajPct!=null?` (${pct(ajPct,1)})`:"");
 }
+// nome completo cadastrado para a dieta (o Feed Manager corta os nomes longos com "...")
+function nomeDieta(dieta, cfg){ if(!dieta) return dieta; cfg=cfg||getConfig(S.farm); const l=cfg&&cfg.limites&&cfg.limites[dieta]; return (l&&l.nome)||dieta; }
 function limitesDe(cfg, dieta){ return cfg.limites[dieta] || cfg.limites["Padrão"]; }
 /* custo do kg de MS da dieta (a da própria dieta; se não tiver, a do "Padrão") */
 function custoDe(cfg, dieta){ const a=cfg.limites[dieta], p=cfg.limites["Padrão"];
@@ -1007,14 +1009,14 @@ function desenharCurva(box, legEl, noteEl, r, modo, H){
     (espPts.length?`<span><i class="dash"></i>curva esperada</span>`:"")+
     (tr.length?`<span><i class="line" style="background:#a9ad00"></i>troca de dieta</span>`:"")+
     (pts.length<3?`<span>· o histórico cresce a cada relatório</span>`:"");
-  if(noteEl) noteEl.innerHTML = tr.length ? tr.map(t=>`Troca em ${fmtD(t.p.dt)} (dia ${t.p.dias}): ${esc(t.de)} → <b>${esc(t.para)}</b>`).join("<br>") : "";
+  if(noteEl) noteEl.innerHTML = tr.length ? tr.map(t=>`Troca em ${fmtD(t.p.dt)} (dia ${t.p.dias}): ${esc(nomeDieta(t.de,cfg))} → <b>${esc(nomeDieta(t.para,cfg))}</b>`).join("<br>") : "";
   const hit=box.querySelector(".hit"), tip=box.querySelector(".tip"), cross=box.querySelector(".cross"), svg=box.querySelector("svg");
   const mover=ev=>{
     const b=svg.getBoundingClientRect(), sx=(ev.clientX-b.left)*W/b.width;
     const d=Math.round(dmin+(sx-m.l)/(W-m.l-m.r)*(dmax-dmin));
     let p=pts.reduce((best,q)=>Math.abs(q.dias-d)<Math.abs(best.dias-d)?q:best, pts[0]);
     cross.setAttribute("x1",x(p.dias)); cross.setAttribute("x2",x(p.dias)); cross.setAttribute("opacity",.45);
-    tip.innerHTML=`${fmtD(p.dt)} · dia ${p.dias}<br><b>${fmt(p[key])}${key==="pv"?"% PV":" kg MS"}</b>${p.mn!=null&&key==="ms"?` · ${fmt(p.mn)} MN`:""}<br>${esc(p.racao)}`;
+    tip.innerHTML=`${fmtD(p.dt)} · dia ${p.dias}<br><b>${fmt(p[key])}${key==="pv"?"% PV":" kg MS"}</b>${p.mn!=null&&key==="ms"?` · ${fmt(p.mn)} MN`:""}<br>${esc(nomeDieta(p.racao,cfg))}`;
     tip.style.left=Math.min(Math.max(x(p.dias)*b.width/W,70),b.width-70)+"px"; tip.style.top=(y(p[key])*b.height/H)+"px"; tip.style.opacity=1;
   };
   hit.addEventListener("pointermove",mover); hit.addEventListener("pointerdown",mover);
@@ -1099,7 +1101,7 @@ function renderVistoria(){
       <section class="vt-sec">
         <div class="tiles t3 quebra">
           <div class="tile"><span>Dias de cocho</span><b>${r.dias_conf??"–"}</b><small>entrada ${esc(r.dt_entrada||"–")}${r.dt_abate?" · abate "+esc(r.dt_abate):""}</small></div>
-          <div class="tile"><span>Dias na dieta atual</span><b>${r.racao_dias??"–"}</b><small title="${esc(r.racao)}">${esc(r.racao)}</small></div>
+          <div class="tile"><span>Dias na dieta atual</span><b>${r.racao_dias??"–"}</b><small title="${esc(nomeDieta(r.racao,cfg))}">${esc(nomeDieta(r.racao,cfg))}</small></div>
           ${(()=>{const c=consumoConfinamento(r); return `<div class="tile media" title="Média simples do consumo de MS de todos os dias desta baia com relatório no app, da entrada até a data escolhida (dias com consumo 0 ficam fora).">${c?`<span>Média no confinamento</span><div class="dois"><div><i>kg MS/cab</i><b>${fmt(c.ms)}</b></div><div><i>% PV</i><b>${c.pv!=null?fmt(c.pv):"–"}</b></div></div><small>${c.n} dia${c.n>1?"s":""}${c.parcial?" desde "+fmtD(c.ini):""}</small>`:`<span>Média no confinamento</span><b>–</b><small>sem histórico</small>`}</div>`;})()}
         </div>
       </section>
@@ -1619,7 +1621,7 @@ function renderTabela(R){
   const cls=v=>v==null?"":v<0?"down":v>0?"up":"";
   $("#tbl").innerHTML=`<thead><tr>${COLS.map(c=>`<th class="${c.l?"l":""}" data-k="${chaveCol(c)}" ${c.semOrdem?'style="cursor:default"':""}>${c.t}${c.kg?(UNID==="kg"?" (kg)":" (%)"):""}${k===chaveCol(c)?(dir>0?" ▲":" ▼"):""}</th>`).join("")}</tr></thead><tbody>`+
     R.map(r=>`<tr data-cur="${esc(r.curral)}"><td><b>${esc(r.curral)}</b></td><td><span class="chip ${r.sev}">${LBL[r.sev]}${r.alertas.length?" · "+r.alertas.length:""}</span></td>
-      <td>${r.cab}</td><td>${r.dias_conf??"–"}</td><td class="l">${esc(r.racao)}</td><td>${r.racao_dias??"–"}</td><td>${fmt(r.cons_dia_mn)}</td><td><b>${fmt(r.cons_dia_ms)}</b></td>
+      <td>${r.cab}</td><td>${r.dias_conf??"–"}</td><td class="l">${esc(nomeDieta(r.racao))}</td><td>${r.racao_dias??"–"}</td><td>${fmt(r.cons_dia_mn)}</td><td><b>${fmt(r.cons_dia_ms)}</b></td>
       <td class="${cls(r.dOntem)}">${varF(r.dOntem,r.dOntemKg)}</td><td class="${cls(r.d5)}">${varF(r.d5,r.d5Kg)}</td><td>${fmt(r.cons_dia_pv)}</td><td>${fmt(r.pvEsp)}</td>
       <td class="${cls(r.dCurva)}">${r.dCurva==null?"–":(r.dCurva>0?"+":"")+fmt(r.dCurva)}</td><td>${r.diaria==null?"–":fmt(r.diaria)}</td><td class="${cls(r.desvioPct)}">${r.desvioPct==null?"–":varF(r.desvioPct,r.desvioKg)}</td><td class="l">${spark(r)}</td><td>${fmt(r.cocho_d3,1)} / ${fmt(r.cocho_d2,1)} / ${fmt(r.cocho_d1,1)}</td></tr>`).join("")+
     (R.length?"":`<tr><td colspan="${COLS.length}" class="l">Nenhuma baia com esses filtros.</td></tr>`)+`</tbody>`;
@@ -1653,7 +1655,7 @@ function openBaia(cur){
     </div>
     <h3 style="margin-top:14px">Consumo do dia (kg/cab)</h3>
     <div class="grid2" style="grid-template-columns:repeat(3,1fr)">${mini("MN",fmt(r.cons_dia_mn))}${mini("MS",fmt(r.cons_dia_ms))}${mini("%PV",fmt(r.cons_dia_pv)+(r.pvEsp!=null?` <small>esp. ${fmt(r.pvEsp)}</small>`:""))}</div>
-    <div class="grid2" style="margin-top:8px">${mini("MS ontem",fmt(r.ms_1d)+" <small>"+pct(r.dOntem)+"</small>")}${mini("MS média "+(r.janela||5)+" dias",fmt(r.ms_5d)+" <small>"+pct(r.d5)+"</small>")}${r.desvioKg!=null?mini("Desvio de trato (previsto "+fmt(r.msPrev)+")",(r.desvioKg>0?"+":"")+fmt(r.desvioKg)+" kg <small>"+pct(r.desvioPct)+"</small>"):""}${r.diaria!=null?mini("Diária",brl(r.diaria)+" <small>"+brl(r.diaria*r.cab,0)+"/dia</small>"):""}${mini("Peso entrada → atual proj.",fmt(r.peso_entrada,0)+" → "+fmt(r.peso_atual_prj,0)+" kg")}${mini("Dieta atual",esc(r.racao)+" <small>("+(r.racao_dias??"–")+" dias)</small>")}</div>
+    <div class="grid2" style="margin-top:8px">${mini("MS ontem",fmt(r.ms_1d)+" <small>"+pct(r.dOntem)+"</small>")}${mini("MS média "+(r.janela||5)+" dias",fmt(r.ms_5d)+" <small>"+pct(r.d5)+"</small>")}${r.desvioKg!=null?mini("Desvio de trato (previsto "+fmt(r.msPrev)+")",(r.desvioKg>0?"+":"")+fmt(r.desvioKg)+" kg <small>"+pct(r.desvioPct)+"</small>"):""}${r.diaria!=null?mini("Diária",brl(r.diaria)+" <small>"+brl(r.diaria*r.cab,0)+"/dia</small>"):""}${mini("Peso entrada → atual proj.",fmt(r.peso_entrada,0)+" → "+fmt(r.peso_atual_prj,0)+" kg")}${mini("Dieta atual",esc(nomeDieta(r.racao))+" <small>("+(r.racao_dias??"–")+" dias)</small>")}</div>
     <div style="display:flex;justify-content:space-between;align-items:center;margin:14px 0 6px"><h3 style="margin:0">Curva de consumo</h3><div class="seg" id="segM"><button data-m="ms" class="on">kg MS</button><button data-m="pv">%PV</button></div></div>
     <div class="chart" id="bChart"></div><div class="legend" id="bLegend"></div><div class="note" id="bNote"></div>
 ${r.temCocho?`    <h3 style="margin-top:14px">Leitura de cocho</h3>
@@ -1971,7 +1973,8 @@ function renderAdm(){
   const catRow=(c,s,info,fixo)=>`<tr><td class="l">${fixo?`<b>${esc(c)}</b><input type="hidden" data-sigla value="${esc(c)}">`:`<input type="text" data-sigla value="${esc(c)}" placeholder="ex.: BX" style="width:80px;text-transform:uppercase">`}</td>
     <td class="l"><select data-sexo style="min-width:104px"><option ${s==="Macho"?"selected":""}>Macho</option><option ${s==="Fêmea"?"selected":""}>Fêmea</option></select></td>
     <td class="l"><input type="text" data-info value="${esc(info)}" placeholder="ex.: Boi Nelore inteiro" style="min-width:220px"></td><td>${del(fixo,"Esta sigla aparece nos relatórios")}</td></tr>`;
-  const limRow=(d,l,fixo)=>`<tr><td class="l">${fixo?`${esc(d)}<input type="hidden" data-dieta value="${esc(d)}">`:`<input type="text" data-dieta value="${esc(d)}" placeholder="nome da dieta como no TGC" style="min-width:240px">`}</td>
+  const limRow=(d,l,fixo)=>`<tr><td class="l">${fixo?`${esc(d)}<input type="hidden" data-dieta value="${esc(d)}">`:`<input type="text" data-dieta value="${esc(d)}" placeholder="nome da dieta como no relatório" style="min-width:240px">`}</td>
+    <td class="l">${d==="Padrão"?"":`<input type="text" data-nome value="${esc(l.nome||"")}" placeholder="${/\.\.\.$|…$/.test(d)?"nome cortado no relatório: escreva o completo":"opcional"}" style="min-width:240px">`}</td>
     <td>${numIn(l.ontem,0.5)}</td><td>${numIn(l.cinco,0.5)}</td><td>${numIn(l.curva,0.05)}</td><td>${numIn(l.escore,0.5)}</td><td>${numIn(l.custo??"",0.01,90).replace("<input",'<input data-custo placeholder="R$"')}</td><td>${d==="Padrão"?"":del(fixo,"Esta dieta aparece nos relatórios")}</td></tr>`;
   el.innerHTML=`
   <p style="font-size:13px;color:var(--ink2)">Cadastros de <b>${esc((DATA[S.farm]||{}).nome||S.farm)}</b>. Cada confinamento tem os seus.${SRV[S.farm]&&SRV[S.farm].config_atualizado_em?" Último salvamento: "+new Date(SRV[S.farm].config_atualizado_em).toLocaleString("pt-BR")+(SRV[S.farm].config_atualizado_por?" por <b>"+esc(SRV[S.farm].config_atualizado_por)+"</b>":"")+".":" <b>Ainda com valores de exemplo.</b>"}</p>
@@ -2015,7 +2018,7 @@ function renderAdm(){
       <input type="number" id="custoOp" step="0.01" min="0" inputmode="decimal" value="${cfg.custoOp??""}" placeholder="ex.: 3,50"></label>
     <p class="help" style="margin-top:-4px">Diária = (custo do kg de MS da dieta × consumo de MS por cabeça) + custo operacional.</p>
     <p class="help">Acima destes limites a baia entra em alerta. “Padrão” vale para dietas sem linha própria. Use “+ Dieta” para cadastrar antes uma dieta que ainda vai entrar; o nome precisa ser igual ao que aparece no relatório do TGC.</p>
-    <div class="tablewrap"><table class="edit" id="tLim"><thead><tr>${[["l","Dieta","dieta"],["","× ontem (±%)","ontem"],["","× média (±%)","cinco"],["","× curva (±p.p.)","curva"],["","Escore (±p.p.)","escore"],["","Custo kg/MS (R$)","custo"]]
+    <div class="tablewrap"><table class="edit" id="tLim"><thead><tr>${[["l","Dieta","dieta"],["l","Nome completo","nome"],["","× ontem (±%)","ontem"],["","× média (±%)","cinco"],["","× curva (±p.p.)","curva"],["","Escore (±p.p.)","escore"],["","Custo kg/MS (R$)","custo"]]
       .map(([c,tt,k])=>`<th class="${c} com-dica" data-dica="${k}" title="${esc(DICAS_LIM[k])}" tabindex="0">${tt} <span class="i-dica" aria-hidden="true">?</span></th>`).join("")}<th></th></tr></thead><tbody>
     ${Object.entries(cfg.limites).map(([d,l])=>limRow(d,l,d==="Padrão"||emUso.dietas.has(d))).join("")}
     </tbody></table></div>
@@ -2144,7 +2147,8 @@ function renderAdm(){
     el.querySelectorAll("#tLim tbody tr").forEach(tr=>{ const nome=tr.querySelector("[data-dieta]").value.trim(); if(!nome) return;
       if(nome in n.limites) repetidas.push(nome);
       const i=tr.querySelectorAll("input[type=number]"), cu=tr.querySelector("[data-custo]").value;
-      n.limites[nome]={ontem:+i[0].value,cinco:+i[1].value,curva:+i[2].value,escore:+i[3].value,custo: cu===""||+cu<=0 ? null : +cu}; });
+      const nc=tr.querySelector("[data-nome]"), nm=nc?nc.value.trim().slice(0,120):"";
+      n.limites[nome]={ontem:+i[0].value,cinco:+i[1].value,curva:+i[2].value,escore:+i[3].value,custo: cu===""||+cu<=0 ? null : +cu}; if(nm&&nm!==nome) n.limites[nome].nome=nm; });
     if(repetidas.length){ $("#savedMsg").style.color="var(--crit)"; $("#savedMsg").textContent="Linha repetida: "+[...new Set(repetidas)].join(", ")+". Ajuste antes de salvar."; return; }
     $("#savedMsg").style.color="";
     $("#saveCfg").disabled=true; $("#savedMsg").textContent="Salvando…";
@@ -2184,6 +2188,7 @@ function renderAdm(){
 
 const DICAS_LIM = {
   dieta: "Nome da dieta exatamente como aparece no relatório. “Padrão” vale para as dietas que não têm linha própria.",
+  nome: "Nome que o app mostra na tela (rodapé de troca de dieta, Vistoria, tabelas). Use quando o relatório corta o nome, como o Feed Manager faz com “...”. Em branco: usa o nome do relatório.",
   ontem: "Quanto o consumo de MS de hoje pode variar em relação ao de ontem antes de virar alerta. Ex.: 5 = alerta acima de +5% ou abaixo de -5%.",
   cinco: "Quanto o consumo de MS de hoje pode variar em relação à média curta do relatório (5 dias no TGC, 3 no Feed Manager e FarmTell) antes de virar alerta.",
   curva: "Diferença aceita entre o %PV consumido e o %PV esperado pela curva, em pontos percentuais. Ex.: 0,20 com esperado de 2,35% aceita de 2,15% a 2,55%.",
@@ -2211,7 +2216,8 @@ function diffConfig(a, b){
   [...ea.keys()].filter(n=>!eb.has(n)).forEach(n=>out.push(`escore: nota ${fmt(n,1)} removida`));
   const la=a.limites||{}, lb=b.limites||{}, nomes={ontem:"× ontem",cinco:"× média",curva:"× curva",escore:"escore",custo:"custo kg/MS"};
   Object.keys(lb).forEach(d=>{ if(!(d in la)){ out.push(`limites: dieta ${d} incluída`); return; }
-    Object.keys(nomes).forEach(k=>{ if((la[d][k]??null)!==(lb[d][k]??null)) out.push(`limites ${d}: ${nomes[k]} ${fmt(la[d][k],2)} → ${fmt(lb[d][k],2)}`); }); });
+    Object.keys(nomes).forEach(k=>{ if((la[d][k]??null)!==(lb[d][k]??null)) out.push(`limites ${d}: ${nomes[k]} ${fmt(la[d][k],2)} → ${fmt(lb[d][k],2)}`); });
+    if((la[d].nome||"")!==(lb[d].nome||"")) out.push(`dieta ${d}: nome completo “${la[d].nome||"–"}” → “${lb[d].nome||"–"}”`); });
   Object.keys(la).filter(d=>!(d in lb)).forEach(d=>out.push(`limites: dieta ${d} removida`));
   if((a.catInfoTitulo||"")!==(b.catInfoTitulo||"") || JSON.stringify(a.catInfo||{})!==JSON.stringify(b.catInfo||{})) out.push("informações das categorias alteradas");
   return out.length>8 ? out.slice(0,8).concat([`e mais ${out.length-8} mudanças`]) : out;
