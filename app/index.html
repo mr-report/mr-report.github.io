@@ -163,6 +163,7 @@ body.na-vistoria header{position:static}
 .tile b{display:block;font-size:24px;font-variant-numeric:tabular-nums;line-height:1.15;margin-top:2px;white-space:nowrap}
 .tile small{display:block;font-size:11px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tiles.quebra .tile small{white-space:normal;overflow-wrap:anywhere}
+.tile .dois{display:flex;flex-wrap:wrap;gap:2px 14px}
 .tile.dest{background:var(--primary);border-color:var(--primary);color:#fff}
 .tile.dest span,.tile.dest small{color:rgba(255,255,255,.8)}
 .tile.dest b{color:var(--secondary)}
@@ -1088,7 +1089,7 @@ function renderVistoria(){
         <div class="tiles t3 quebra">
           <div class="tile"><span>Dias de cocho</span><b>${r.dias_conf??"–"}</b><small>entrada ${esc(r.dt_entrada||"–")}${r.dt_abate?" · abate "+esc(r.dt_abate):""}</small></div>
           <div class="tile"><span>Dias na dieta atual</span><b>${r.racao_dias??"–"}</b><small title="${esc(r.racao)}">${esc(r.racao)}</small></div>
-          ${(()=>{const c=consumoConfinamento(r); return `<div class="tile" title="Média simples do consumo de MS de todos os dias desta baia com relatório no app, da entrada até a data escolhida (dias com consumo 0 ficam fora).">${c?`<span>Média no confinamento</span><b>${fmt(c.ms)}</b><small>kg MS/cab${c.pv!=null?" · "+fmt(c.pv)+" %PV":""}<br>${c.n} dia${c.n>1?"s":""}${c.parcial?" desde "+fmtD(c.ini):""}</small>`:`<span>Média no confinamento</span><b>–</b><small>sem histórico</small>`}</div>`;})()}
+          ${(()=>{const c=consumoConfinamento(r); return `<div class="tile" title="Média simples do consumo de MS de todos os dias desta baia com relatório no app, da entrada até a data escolhida (dias com consumo 0 ficam fora).">${c?`<span>Média no confinamento</span><div class="dois"><div><b>${fmt(c.ms)}</b><small>kg MS/cab</small></div><div><b>${c.pv!=null?fmt(c.pv):"–"}</b><small>%PV</small></div></div><small>${c.n} dia${c.n>1?"s":""}${c.parcial?" desde "+fmtD(c.ini):""}</small>`:`<span>Média no confinamento</span><b>–</b><small>sem histórico</small>`}</div>`;})()}
         </div>
       </section>
       <section class="vt-sec">
