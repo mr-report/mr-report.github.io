@@ -883,7 +883,14 @@ function mostrarFazenda(){
   refresh();
 }
 const abaAdm = t => t==="adm" || t==="fazendas" || t==="comparativo" || t==="pessoas" || t==="robo";
+let ADM_SUJO=false;   // alterações em Cadastros ainda não salvas
 function setTab(t){
+  if(S.tab==="adm" && t!=="adm" && ADM_SUJO && $("#saveCfg")){
+    if(confirm("Há alterações em Cadastros que ainda não foram salvas. Salvar agora?")){
+      $("#saveCfg").click();
+      if(!$("#saveCfg").disabled){ $("#savedMsg").scrollIntoView({block:"center"}); return; }   // algo inválido: fica em Cadastros mostrando o aviso
+    } else ADM_SUJO=false;
+  }
   S.tab=t;
   document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.tab===t));
   const semDados = !S.farm || !DATA[S.farm] || !Object.keys(DATA[S.farm].relatorios).length;
@@ -948,6 +955,14 @@ function historico(farmId, r){
   return arr;
 }
 // consumo médio da baia no confinamento todo (todos os dias com relatório até a data escolhida)
+function diasAteAbate(r){ if(!r.dt_abate||!S.data) return "–"; const d=Math.round((parseD(r.dt_abate)-parseD(S.data))/864e5); return isNaN(d)?"–":d; }
+// pesos da baia: entrada, atual projetado, ganho e GMD (o do relatório ou a média desde a entrada)
+function pesosBaia(r){
+  const e=r.peso_entrada>0?r.peso_entrada:null, p=r.peso_atual_prj>0?r.peso_atual_prj:null;
+  const ganho = e!=null&&p!=null ? p-e : null;
+  const gmd = r.gpd>0 ? r.gpd : (ganho!=null && r.dias_conf>0 ? ganho/r.dias_conf : null);
+  return {e, p, ganho, gmd, gmdRel: r.gpd>0, abate: r.peso_abate_prev>0?r.peso_abate_prev:null};
+}
 function consumoConfinamento(r){
   const h=historico(S.farm,r).filter(p=>p.ms!=null&&p.ms>0&&(p.dias==null||p.dias>=1));
   if(!h.length) return null;
@@ -1105,6 +1120,14 @@ function renderVistoria(){
           ${(()=>{const c=consumoConfinamento(r); return `<div class="tile media" title="Média simples do consumo de MS de todos os dias desta baia com relatório no app, da entrada até a data escolhida (dias com consumo 0 ficam fora).">${c?`<span>Média no confinamento</span><div class="dois"><div><i>kg MS/cab</i><b>${fmt(c.ms)}</b></div><div><i>% PV</i><b>${c.pv!=null?fmt(c.pv):"–"}</b></div></div><small>${c.n} dia${c.n>1?"s":""}${c.parcial?" desde "+fmtD(c.ini):""}</small>`:`<span>Média no confinamento</span><b>–</b><small>sem histórico</small>`}</div>`;})()}
         </div>
       </section>
+      ${(()=>{ const w=pesosBaia(r); return `<section class="vt-sec">
+        <h3>Peso <small style="text-transform:none;letter-spacing:0;font-weight:400">kg/cab</small></h3>
+        <div class="tiles t3 quebra">
+          <div class="tile"><span>Entrada</span><b>${fmt(w.e,0)}</b><small>${esc(r.dt_entrada||"–")}</small></div>
+          <div class="tile dest"><span>Projetado hoje</span><b>${fmt(w.p,0)}</b><small>${w.ganho!=null?(w.ganho>=0?"+":"")+fmt(w.ganho,0)+" kg":"–"}${w.gmd!=null?" · GMD "+fmt(w.gmd,2):""}</small></div>
+          <div class="tile"><span>${w.abate!=null?"Abate previsto":"Dias até o abate"}</span><b>${w.abate!=null?fmt(w.abate,0):diasAteAbate(r)}</b><small>${r.dt_abate?esc(r.dt_abate):"–"}</small></div>
+        </div>
+      </section>`; })()}
       <section class="vt-sec">
         <h3>Comparação do consumo (MS)</h3>
         <div class="tiles t2">
@@ -1601,7 +1624,7 @@ function renderDietas(R){
 }
 /* tabela completa */
 const COLS=[
-  {k:"curral",t:"Curral",l:1},{k:"sev",t:"Status"},{k:"cab",t:"Cab"},{k:"dias_conf",t:"Dias cocho"},{k:"racao",t:"Dieta",l:1},{k:"racao_dias",t:"Dias dieta"},
+  {k:"curral",t:"Curral",l:1},{k:"sev",t:"Status"},{k:"cab",t:"Cab"},{k:"dias_conf",t:"Dias cocho"},{k:"peso_entrada",t:"Peso entrada"},{k:"peso_atual_prj",t:"Peso proj."},{k:"racao",t:"Dieta",l:1},{k:"racao_dias",t:"Dias dieta"},
   {k:"cons_dia_mn",t:"MN"},{k:"cons_dia_ms",t:"MS"},{k:"dOntem",t:"Δ ontem",kg:"dOntemKg"},{k:"d5",t:"Δ média",kg:"d5Kg"},{k:"cons_dia_pv",t:"%PV"},{k:"pvEsp",t:"%PV esp."},{k:"dCurva",t:"Δ curva"},{k:"diaria",t:"Diária R$"},{k:"desvioPct",t:"Desvio trato",kg:"desvioKg"},
   {k:"tend",t:"Últimos 10 dias",l:1,semOrdem:1},{k:"cocho_d1",t:"Cocho D-3/D-2/D-1"}
 ];
@@ -1621,7 +1644,7 @@ function renderTabela(R){
   const cls=v=>v==null?"":v<0?"down":v>0?"up":"";
   $("#tbl").innerHTML=`<thead><tr>${COLS.map(c=>`<th class="${c.l?"l":""}" data-k="${chaveCol(c)}" ${c.semOrdem?'style="cursor:default"':""}>${c.t}${c.kg?(UNID==="kg"?" (kg)":" (%)"):""}${k===chaveCol(c)?(dir>0?" ▲":" ▼"):""}</th>`).join("")}</tr></thead><tbody>`+
     R.map(r=>`<tr data-cur="${esc(r.curral)}"><td><b>${esc(r.curral)}</b></td><td><span class="chip ${r.sev}">${LBL[r.sev]}${r.alertas.length?" · "+r.alertas.length:""}</span></td>
-      <td>${r.cab}</td><td>${r.dias_conf??"–"}</td><td class="l">${esc(nomeDieta(r.racao))}</td><td>${r.racao_dias??"–"}</td><td>${fmt(r.cons_dia_mn)}</td><td><b>${fmt(r.cons_dia_ms)}</b></td>
+      <td>${r.cab}</td><td>${r.dias_conf??"–"}</td><td>${fmt(r.peso_entrada,0)}</td><td>${fmt(r.peso_atual_prj,0)}</td><td class="l">${esc(nomeDieta(r.racao))}</td><td>${r.racao_dias??"–"}</td><td>${fmt(r.cons_dia_mn)}</td><td><b>${fmt(r.cons_dia_ms)}</b></td>
       <td class="${cls(r.dOntem)}">${varF(r.dOntem,r.dOntemKg)}</td><td class="${cls(r.d5)}">${varF(r.d5,r.d5Kg)}</td><td>${fmt(r.cons_dia_pv)}</td><td>${fmt(r.pvEsp)}</td>
       <td class="${cls(r.dCurva)}">${r.dCurva==null?"–":(r.dCurva>0?"+":"")+fmt(r.dCurva)}</td><td>${r.diaria==null?"–":fmt(r.diaria)}</td><td class="${cls(r.desvioPct)}">${r.desvioPct==null?"–":varF(r.desvioPct,r.desvioKg)}</td><td class="l">${spark(r)}</td><td>${fmt(r.cocho_d3,1)} / ${fmt(r.cocho_d2,1)} / ${fmt(r.cocho_d1,1)}</td></tr>`).join("")+
     (R.length?"":`<tr><td colspan="${COLS.length}" class="l">Nenhuma baia com esses filtros.</td></tr>`)+`</tbody>`;
@@ -1631,9 +1654,9 @@ function renderTabela(R){
 }
 $("#btnCsv").onclick=()=>{
   const R=[...baiasRows()].sort(ordCurral);
-  const cab=["Data","Curral","Lote","Cab","CT","Sexo","Dias de cocho","Dieta","Dias na dieta","MN kg/cab","MS kg/cab","%PV","%PV esperado","MS ontem","MS média curta","Var. ontem %","Var. média %","Var. ontem kg","Var. média kg","Desvio curva p.p.","Custo kg MS R$","Custo operacional R$/cab","Diária R$/cab","Custo do dia R$","MS prevista pela nota","Desvio trato kg MS","Desvio trato %","Cocho D-3","Cocho D-2","Cocho D-1","Status","Alertas"];
+  const cab=["Data","Curral","Lote","Cab","CT","Sexo","Dias de cocho","Dieta","Dias na dieta","MN kg/cab","MS kg/cab","%PV","%PV esperado","MS ontem","MS média curta","Var. ontem %","Var. média %","Var. ontem kg","Var. média kg","Desvio curva p.p.","Custo kg MS R$","Custo operacional R$/cab","Diária R$/cab","Custo do dia R$","MS prevista pela nota","Desvio trato kg MS","Desvio trato %","Cocho D-3","Cocho D-2","Cocho D-1","Status","Alertas","Peso entrada kg","Peso projetado kg","GMD kg","Peso abate previsto kg"];
   const n=v=>v==null||isNaN(v)?"":String(Math.round(v*100)/100).replace(".",",");
-  const linhas=R.map(r=>[S.data,r.curral,r.lote,r.cab,r.ct,r.sexo||"",r.dias_conf,r.racao,r.racao_dias??"",n(r.cons_dia_mn),n(r.cons_dia_ms),n(r.cons_dia_pv),n(r.pvEsp),n(r.ms_1d),n(r.ms_5d),n(r.dOntem),n(r.d5),n(r.dOntemKg),n(r.d5Kg),n(r.dCurva),n(r.custoKg),n(r.custoOp),n(r.diaria),n(r.diaria!=null?r.diaria*r.cab:null),n(r.msPrev),n(r.desvioKg),n(r.desvioPct),n(r.cocho_d3),n(r.cocho_d2),n(r.cocho_d1),LBL[r.sev],r.alertas.map(a=>a.curto||a.titulo).join(" | ")]);
+  const linhas=R.map(r=>[S.data,r.curral,r.lote,r.cab,r.ct,r.sexo||"",r.dias_conf,r.racao,r.racao_dias??"",n(r.cons_dia_mn),n(r.cons_dia_ms),n(r.cons_dia_pv),n(r.pvEsp),n(r.ms_1d),n(r.ms_5d),n(r.dOntem),n(r.d5),n(r.dOntemKg),n(r.d5Kg),n(r.dCurva),n(r.custoKg),n(r.custoOp),n(r.diaria),n(r.diaria!=null?r.diaria*r.cab:null),n(r.msPrev),n(r.desvioKg),n(r.desvioPct),n(r.cocho_d3),n(r.cocho_d2),n(r.cocho_d1),LBL[r.sev],r.alertas.map(a=>a.curto||a.titulo).join(" | "),n(r.peso_entrada),n(r.peso_atual_prj),n(pesosBaia(r).gmd),n(r.peso_abate_prev)]);
   const csv="﻿"+[cab].concat(linhas).map(l=>l.map(v=>{ let s=String(v??"");
     if(/^[=+\-@\t\r]/.test(s) && !/^-?[\d.,]+$/.test(s)) s="'"+s;   // texto do PDF não vira fórmula no Excel
     return /[;"\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; }).join(";")).join("\r\n");
@@ -1653,6 +1676,8 @@ function openBaia(cur){
       <div style="color:var(--ink2);font-size:13px">${r.setor?esc(r.setor)+" · ":""}Lote ${esc(r.lote)} · ${r.cab} cab · ${esc(r.ct)}${r.sexo?" ("+esc(r.sexo)+(info?", "+esc(info):"")+")":""} · entrada ${esc(r.dt_entrada)} · ${r.dias_conf??"–"} dias · abate ${esc(r.dt_abate||"–")}</div></div>
       <div style="display:flex;gap:6px"><button class="btn small lime" id="irVist">Ver na vistoria</button><button class="btn ghost small" id="closeM">Fechar</button></div>
     </div>
+    ${(()=>{ const w=pesosBaia(r); return `<h3 style="margin-top:14px">Peso (kg/cab)</h3>
+    <div class="grid2" style="grid-template-columns:repeat(3,1fr)">${mini("Entrada",fmt(w.e,0))}${mini("Projetado hoje",fmt(w.p,0)+(w.ganho!=null?` <small>${w.ganho>=0?"+":""}${fmt(w.ganho,0)}</small>`:""))}${w.abate!=null?mini("Abate previsto",fmt(w.abate,0)):mini("GMD"+(w.gmdRel?"":" médio"),fmt(w.gmd,2))}</div>`; })()}
     <h3 style="margin-top:14px">Consumo do dia (kg/cab)</h3>
     <div class="grid2" style="grid-template-columns:repeat(3,1fr)">${mini("MN",fmt(r.cons_dia_mn))}${mini("MS",fmt(r.cons_dia_ms))}${mini("%PV",fmt(r.cons_dia_pv)+(r.pvEsp!=null?` <small>esp. ${fmt(r.pvEsp)}</small>`:""))}</div>
     <div class="grid2" style="margin-top:8px">${mini("MS ontem",fmt(r.ms_1d)+" <small>"+pct(r.dOntem)+"</small>")}${mini("MS média "+(r.janela||5)+" dias",fmt(r.ms_5d)+" <small>"+pct(r.d5)+"</small>")}${r.desvioKg!=null?mini("Desvio de trato (previsto "+fmt(r.msPrev)+")",(r.desvioKg>0?"+":"")+fmt(r.desvioKg)+" kg <small>"+pct(r.desvioPct)+"</small>"):""}${r.diaria!=null?mini("Diária",brl(r.diaria)+" <small>"+brl(r.diaria*r.cab,0)+"/dia</small>"):""}${mini("Peso entrada → atual proj.",fmt(r.peso_entrada,0)+" → "+fmt(r.peso_atual_prj,0)+" kg")}${mini("Dieta atual",esc(nomeDieta(r.racao))+" <small>("+(r.racao_dias??"–")+" dias)</small>")}</div>
@@ -1964,7 +1989,7 @@ function renderAdm(){
   if(!S.farm) return;
   if(!S.user||!S.user.editor) return;
   const cfg=JSON.parse(JSON.stringify(getConfig(S.farm)));
-  const el=$("#tab-adm");
+  const el=$("#tab-adm"); ADM_SUJO=false;
   const numIn=(v,step=0.01,w=80)=>`<input type="number" step="${step}" value="${v}" style="width:${w}px">`;
   // siglas e dietas que aparecem nos relatórios não podem ser apagadas (voltariam sozinhas)
   const emUso={cts:new Set(), dietas:new Set()};
@@ -2065,7 +2090,7 @@ function renderAdm(){
       d.querySelector(".addpt").onclick=()=>{ lerCurvas(); const ps=curvas[i].pontos, ult=ps[ps.length-1];
         ps.push({diaIni: ult&&ult.diaFim!=null ? ult.diaFim+1 : 1, diaFim:null, pv: ult?ult.pv:null}); abertas.add(i); desenharCurvas(); };
       d.querySelectorAll(".delpt").forEach((b,k)=>b.onclick=()=>{ lerCurvas(); curvas[i].pontos.splice(k,1); desenharCurvas(); });
-      d.querySelector(".delcv").onclick=()=>{ if(!confirm("Remover esta curva?")) return; lerCurvas(); curvas.splice(i,1); abertas.clear(); desenharCurvas(); };
+      d.querySelector(".delcv").onclick=()=>{ if(!confirm("Remover esta curva?")) return; lerCurvas(); curvas.splice(i,1); abertas.clear(); desenharCurvas(); $("#saveCfg").click(); };
       d.querySelectorAll("input").forEach(inp=>inp.oninput=()=>{ lerCurvas(); d.querySelector("summary").innerHTML=resumoCurva(curvas[i]); });
     });
   };
@@ -2100,7 +2125,7 @@ function renderAdm(){
       $("#cvOk").onclick=()=>{ const c=lerNova(), erro=validarCurva(c, curvas);
         if(erro) return $("#cvMsg").textContent=erro;
         curvas.push(c); abertas.clear(); abertas.add(curvas.length-1); box.innerHTML=""; desenharCurvas();
-        $("#savedMsg").style.color=""; $("#savedMsg").textContent="Curva adicionada. Clique em Salvar e recalcular para usar."; };
+        $("#saveCfg").click(); };   // salva na hora: a curva já vale para as baias daquela categoria e peso
     });
   };
   function validarCurva(c, todas){
@@ -2127,6 +2152,7 @@ function renderAdm(){
   $("#addCat").onclick=()=>{ $("#tCat tbody").insertAdjacentHTML("beforeend",catRow("","Macho","",false)); bindDel(); $("#tCat tbody tr:last-child input[data-sigla]").focus(); };
   $("#addLim").onclick=()=>{ const p=cfg.limites["Padrão"]||{ontem:5,cinco:8,curva:0.2,escore:3};
     $("#tLim tbody").insertAdjacentHTML("beforeend",limRow("",p,false)); bindDel(); $("#tLim tbody tr:last-child input[data-dieta]").focus(); };
+  el.oninput = el.onchange = e=>{ if(!e.target.closest("[data-nova]")) ADM_SUJO=true; };
   $("#saveCfg").onclick=()=>{
     lerCurvas();
     const num=id=>{ const v=$(id).value; return v===""||isNaN(+v) ? null : +v; };
@@ -2155,7 +2181,7 @@ function renderAdm(){
     rpc("salvar_config",{p_token:S.sessao.token,p_fazenda:S.farm,p_dados:n}).then(async quando=>{
       const c = await IDB.get("dados:"+S.farm) || {nome:(DATA[S.farm]||{}).nome, baias:[], relatorios:[]};
       c.config = n; c.config_atualizado_em = quando; c.config_atualizado_por = S.user.nome || "Administrador"; await IDB.set("dados:"+S.farm, c); montar(S.farm, c);
-      refresh(); renderAdm(); $("#savedMsg").textContent="Salvo para todos os usuários. Análises recalculadas.";
+      refresh(); if(S.tab==="adm"){ renderAdm(); $("#savedMsg").textContent="Salvo para todos os usuários. Análises recalculadas."; } else ADM_SUJO=false;
     }).catch(err=>{
       if(err.cod==="sessao") return alertaSessao();
       $("#savedMsg").textContent = "Não salvou: " + err.message; $("#saveCfg").disabled=false;
