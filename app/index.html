@@ -992,8 +992,12 @@ function desenharCurva(box, legEl, noteEl, r, modo, H){
   const dmin=h[0].dias, dmax=Math.max(h[h.length-1].dias, dmin+1);
   let vals=h.map(p=>p[key]).filter(v=>v!=null);
   const espPts=[];
-  if(modo==="pv" && r.curva){
-    for(let d=dmin; d<=dmax; d++){ const e=esperado(cfg,{...r,dias_conf:d}); if(e.pv!=null) espPts.push({d,v:e.pv}); }
+  if(r.curva){
+    // em kg MS: %PV esperado × peso estimado no dia (linha reta do peso de entrada até o peso projetado de hoje)
+    const pe=r.peso_entrada>0?r.peso_entrada:null, pa=r.peso_atual_prj>0?r.peso_atual_prj:null;
+    const pesoNoDia = d => pe!=null&&pa!=null&&r.dias_conf>0 ? pe+(pa-pe)*d/r.dias_conf : (pa!=null?pa:pe);
+    for(let d=dmin; d<=dmax; d++){ const e=esperado(cfg,{...r,dias_conf:d}); if(e.pv==null) continue;
+      if(modo==="pv") espPts.push({d,v:e.pv}); else { const w=pesoNoDia(d); if(w) espPts.push({d,v:e.pv/100*w}); } }
     vals=vals.concat(espPts.map(p=>p.v));
   }
   let lo=Math.min(...vals), hi=Math.max(...vals), pad=(hi-lo)*0.15||(key==="pv"?0.3:1); lo=Math.max(0,lo-pad); hi+=pad;
@@ -1024,7 +1028,12 @@ function desenharCurva(box, legEl, noteEl, r, modo, H){
     (espPts.length?`<span><i class="dash"></i>curva esperada</span>`:"")+
     (tr.length?`<span><i class="line" style="background:#a9ad00"></i>troca de dieta</span>`:"")+
     (pts.length<3?`<span>· o histórico cresce a cada relatório</span>`:"");
-  if(noteEl) noteEl.innerHTML = tr.length ? tr.map(t=>`Troca em ${fmtD(t.p.dt)} (dia ${t.p.dias}): ${esc(nomeDieta(t.de,cfg))} → <b>${esc(nomeDieta(t.para,cfg))}</b>`).join("<br>") : "";
+  const notas = tr.map(t=>`Troca em ${fmtD(t.p.dt)} (dia ${t.p.dias}): ${esc(nomeDieta(t.de,cfg))} → <b>${esc(nomeDieta(t.para,cfg))}</b>`);
+  if(!r.curva){ const mesmas=cfg.curvas.filter(c=>c.categoria===String(r.ct));
+    if(mesmas.length) notas.unshift(`Sem curva esperada: a baia é ${esc(r.ct)} com entrada de ${fmt(r.peso_entrada,0)} kg, e as curvas de ${esc(r.ct)} cobrem ${mesmas.map(c=>fmt(c.pesoMin,0)+"–"+fmt(c.pesoMax,0)+" kg").join(", ")}.`);
+    else if(cfg.curvas.length) notas.unshift(`Sem curva esperada para a categoria ${esc(r.ct)}. Cadastre em Cadastros → Curva esperada.`); }
+  else if(modo!=="pv" && espPts.length) notas.unshift(`Curva esperada em kg MS = %PV da curva × peso estimado no dia (da entrada até o projetado de hoje).`);
+  if(noteEl) noteEl.innerHTML = notas.join("<br>");
   const hit=box.querySelector(".hit"), tip=box.querySelector(".tip"), cross=box.querySelector(".cross"), svg=box.querySelector("svg");
   const mover=ev=>{
     const b=svg.getBoundingClientRect(), sx=(ev.clientX-b.left)*W/b.width;
