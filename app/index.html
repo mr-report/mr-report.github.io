@@ -2025,7 +2025,7 @@ function renderAdm(){
     <p class="help">Uma curva por categoria e faixa de peso de entrada, com quantos intervalos de dias de confinamento você quiser. Toque numa curva para ver ou editar.</p>
     <div id="curvasLista"></div>
     <div id="curvaNova"></div>
-    <div class="row-actions"><button class="btn ghost small" id="addCurva">+ Adicionar curva</button></div>
+    <div class="row-actions"><button class="btn ghost small" id="addCurva">+ Adicionar curva</button><button class="btn ghost small" id="copiarCurvas">Copiar curvas de outra fazenda</button></div>
   </div>
   <div class="adm-section card">
     <h3 style="margin-top:0">Escala dos gráficos de consumo (eixo Y)</h3>
@@ -2104,6 +2104,47 @@ function renderAdm(){
     });
   };
   desenharCurvas();
+  // copiar curvas de outra fazenda (vira cópia independente nesta fazenda)
+  $("#copiarCurvas").onclick=()=>{
+    lerCurvas();
+    const box=$("#curvaNova"), outras=(S.sessao.fazendas||[]).filter(f=>f.id!==S.farm);
+    const cancelar=`<button class="btn ghost small" id="cpCancelar">Cancelar</button>`;
+    if(!outras.length){ box.innerHTML=`<p class="help">Você não tem acesso a outra fazenda para copiar.</p>`; return; }
+    box.innerHTML=`<div class="card" data-nova style="margin:10px 0;padding:12px"><b>Copiar curvas</b> · 1. escolha a fazenda de origem
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${outras.map(f=>`<button class="btn ghost small" data-fz="${esc(f.id)}">${esc(f.nome)}</button>`).join("")}</div>
+      <div class="row-actions">${cancelar}<span class="saved" id="cpMsg"></span></div></div>`;
+    $("#cpCancelar").onclick=()=>box.innerHTML="";
+    box.querySelectorAll("[data-fz]").forEach(b=>b.onclick=async()=>{
+      const fz=b.dataset.fz, nomeFz=b.textContent; $("#cpMsg").style.color=""; $("#cpMsg").textContent="Buscando curvas…";
+      let orig;
+      try{ const r=await rpc("dados",{p_token:S.sessao.token, p_fazenda:fz, p_desde:"2999-12-31"});   // só o cadastro, sem baias
+           orig=((r.config&&r.config.curvas)||[]).filter(c=>c&&c.categoria&&c.pontos&&c.pontos.length); }
+      catch(e){ if(e.cod==="sessao") return alertaSessao(); $("#cpMsg").style.color="var(--crit)"; $("#cpMsg").textContent="Não consegui buscar: "+e.message; return; }
+      if(!orig.length){ $("#cpMsg").style.color="var(--crit)"; $("#cpMsg").textContent=`${nomeFz} não tem curvas cadastradas.`; return; }
+      const cats=catsCad();
+      const opcoes=sel=>`<option value="">— escolher —</option>`+cats.map(c=>`<option value="${esc(c)}" ${c===sel?"selected":""}>${esc(c)}${sexoDe(c)?" · "+sexoDe(c):""}</option>`).join("");
+      box.innerHTML=`<div class="card" data-nova style="margin:10px 0;padding:12px"><b>Copiar curvas de ${esc(nomeFz)}</b> · 2. marque as curvas e diga a categoria correspondente nesta fazenda
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">${orig.map((c,i)=>`
+          <div class="cp-it" data-i="${i}" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;border:1px solid var(--line);border-radius:10px;padding:8px 10px">
+            <label style="display:flex;gap:8px;align-items:flex-start;flex:1 1 240px;min-width:0"><input type="checkbox" checked style="margin-top:3px"><span style="min-width:0">${resumoCurva(c)}</span></label>
+            <label class="field" style="flex:0 0 auto"><span>categoria aqui</span><select>${opcoes(cats.includes(String(c.categoria).toUpperCase())?String(c.categoria).toUpperCase():"")}</select></label>
+          </div>`).join("")}</div>
+        <p class="help" style="margin:8px 0 0">As curvas entram como cópias: mudar depois numa fazenda não altera a outra. Se já existir curva da mesma categoria e mesma faixa de peso aqui, ela é substituída.</p>
+        <div class="row-actions"><button class="btn small" id="cpOk">Copiar selecionadas</button>${cancelar}<span class="saved" id="cpMsg" style="color:var(--crit)"></span></div></div>`;
+      $("#cpCancelar").onclick=()=>box.innerHTML="";
+      $("#cpOk").onclick=()=>{
+        const escolhidas=[...box.querySelectorAll(".cp-it")].filter(d=>d.querySelector("input[type=checkbox]").checked);
+        if(!escolhidas.length){ $("#cpMsg").textContent="Marque ao menos uma curva."; return; }
+        const semCat=escolhidas.filter(d=>!d.querySelector("select").value);
+        if(semCat.length){ $("#cpMsg").textContent="Escolha a categoria desta fazenda para cada curva marcada."; semCat[0].querySelector("select").focus(); return; }
+        lerCurvas();
+        escolhidas.forEach(d=>{ const c=JSON.parse(JSON.stringify(orig[+d.dataset.i])); c.categoria=d.querySelector("select").value;
+          const j=curvas.findIndex(x=>x.categoria===c.categoria&&x.pesoMin===c.pesoMin&&x.pesoMax===c.pesoMax);
+          if(j>=0) curvas[j]=c; else curvas.push(c); });
+        abertas.clear(); box.innerHTML=""; desenharCurvas();
+        $("#saveCfg").click(); };
+    });
+  };
   $("#addCurva").onclick=()=>{
     lerCurvas();
     const cats=catsCad(), box=$("#curvaNova");
